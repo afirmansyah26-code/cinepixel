@@ -2,6 +2,8 @@ package com.idlix.tv.ui.screens.movies
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.model.MovieItem
 import com.idlix.tv.data.repository.IdlixRepository
 import kotlinx.coroutines.async
@@ -67,7 +69,10 @@ class MoviesViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = e.localizedMessage ?: "Gagal memuat katalog film"
+                    error = e.localizedMessage ?: IdlixTvApp.str(
+                        R.string.error_load_movies,
+                        "Failed to load movies catalog."
+                    )
                 )
             }
         }

@@ -2,6 +2,8 @@ package com.idlix.tv.ui.screens.account
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.model.AuthLoginResult
 import com.idlix.tv.data.model.IdlixUser
 import com.idlix.tv.data.repository.AuthRepository
@@ -58,7 +60,11 @@ class AccountViewModel(
                         user = result.user,
                         isLoading = false,
                         error = null,
-                        statusMessage = "Berhasil masuk sebagai ${result.user.effectiveName}"
+                        statusMessage = IdlixTvApp.str(
+                            R.string.status_signed_in_as,
+                            "Signed in as ${result.user.effectiveName}",
+                            result.user.effectiveName
+                        )
                     )
                 }
                 is AuthLoginResult.DeviceLimitReached -> {
@@ -103,12 +109,19 @@ class AccountViewModel(
                 _uiState.value = _uiState.value.copy(
                     user = user,
                     isLoading = false,
-                    statusMessage = "Sesi aktif (${user.effectiveName})"
+                    statusMessage = IdlixTvApp.str(
+                        R.string.status_session_active_as,
+                        "Session active (${user.effectiveName})",
+                        user.effectiveName
+                    )
                 )
             }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = err.localizedMessage ?: "Gagal memperbarui sesi"
+                    error = err.localizedMessage ?: IdlixTvApp.str(
+                        R.string.error_refresh_session,
+                        "Failed to refresh session."
+                    )
                 )
             }
         }
@@ -121,7 +134,10 @@ class AccountViewModel(
             _uiState.value = _uiState.value.copy(
                 user = null,
                 isLoading = false,
-                statusMessage = "Berhasil keluar dari akun"
+                statusMessage = IdlixTvApp.str(
+                    R.string.status_signed_out,
+                    "Signed out successfully."
+                )
             )
         }
     }

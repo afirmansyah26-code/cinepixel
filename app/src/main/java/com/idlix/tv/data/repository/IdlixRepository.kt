@@ -2,6 +2,7 @@ package com.idlix.tv.data.repository
 
 import android.util.Log
 import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.api.ApiClient
 import com.idlix.tv.data.api.ApiV1Service
 import com.idlix.tv.data.api.IdlixApiService
@@ -329,7 +330,12 @@ class IdlixRepository(
                     targetId = firstEp.id
                 } else {
                     return@withContext Result.failure(
-                        Exception("Tidak ada episode yang tersedia untuk serial ini.")
+                        Exception(
+                            IdlixTvApp.str(
+                                R.string.error_no_episodes,
+                                "No episodes available for this series."
+                            )
+                        )
                     )
                 }
             }
@@ -376,13 +382,24 @@ class IdlixRepository(
                 val errBody = runCatching { playInfoResponse.errorBody()?.string() }.getOrNull()
                 val err = parseApiError(errBody)
                 val msg = err?.error?.takeIf { it.isNotBlank() }
-                    ?: "Gagal memperoleh info pemutaran (HTTP ${playInfoResponse.code()})"
+                    ?: IdlixTvApp.str(
+                        R.string.error_play_info_http,
+                        "Failed to fetch playback info (HTTP ${playInfoResponse.code()}).",
+                        playInfoResponse.code()
+                    )
                 return@withContext Result.failure(Exception(msg))
             }
 
             val playInfo = playInfoResponse.body()
             if (playInfo == null || playInfo.gateToken.isBlank()) {
-                return@withContext Result.failure(Exception("Gagal memperoleh token pemutaran"))
+                return@withContext Result.failure(
+                    Exception(
+                        IdlixTvApp.str(
+                            R.string.error_play_token_missing,
+                            "Failed to obtain playback token."
+                        )
+                    )
+                )
             }
 
             val rawRequestUrl = playInfoResponse.raw().request.url
@@ -421,7 +438,14 @@ class IdlixRepository(
 
             if (initialSiteKey.isNotBlank()) {
                 if (onTurnstileRequired == null) {
-                    return@withContext Result.failure(Exception("Verifikasi keamanan diperlukan."))
+                    return@withContext Result.failure(
+                        Exception(
+                            IdlixTvApp.str(
+                                R.string.error_verification_required,
+                                "Security verification is required."
+                            )
+                        )
+                    )
                 }
                 verificationToken = onTurnstileRequired.invoke(
                     initialSiteKey,
@@ -430,7 +454,14 @@ class IdlixRepository(
                     "$activeOrigin/"
                 )
                 if (verificationToken.isNullOrBlank()) {
-                    return@withContext Result.failure(Exception("Verifikasi keamanan dibatalkan."))
+                    return@withContext Result.failure(
+                        Exception(
+                            IdlixTvApp.str(
+                                R.string.error_verification_cancelled,
+                                "Security verification was cancelled."
+                            )
+                        )
+                    )
                 }
             }
 
@@ -474,7 +505,10 @@ class IdlixRepository(
                             return@withContext Result.failure(
                                 Exception(
                                     apiErr.error?.takeIf { it.isNotBlank() }
-                                        ?: "Verifikasi pemutaran sedang tidak tersedia. Silakan coba lagi."
+                                        ?: IdlixTvApp.str(
+                                            R.string.error_verification_unavailable,
+                                            "Playback verification is currently unavailable. Please try again."
+                                        )
                                 )
                             )
                         }
@@ -482,7 +516,10 @@ class IdlixRepository(
                             return@withContext Result.failure(
                                 Exception(
                                     apiErr.error?.takeIf { it.isNotBlank() }
-                                        ?: "Batas pemutaran judul tercapai."
+                                        ?: IdlixTvApp.str(
+                                            R.string.error_playback_title_limit,
+                                            "Playback title limit reached."
+                                        )
                                 )
                             )
                         }
@@ -500,7 +537,12 @@ class IdlixRepository(
                                 )
                                 if (verificationToken.isNullOrBlank()) {
                                     return@withContext Result.failure(
-                                        Exception("Verifikasi keamanan dibatalkan.")
+                                        Exception(
+                                            IdlixTvApp.str(
+                                                R.string.error_verification_cancelled,
+                                                "Security verification was cancelled."
+                                            )
+                                        )
                                     )
                                 }
                                 continue
@@ -508,14 +550,21 @@ class IdlixRepository(
                             return@withContext Result.failure(
                                 Exception(
                                     apiErr.error?.takeIf { it.isNotBlank() }
-                                        ?: "Verifikasi keamanan diperlukan untuk memutar video."
+                                        ?: IdlixTvApp.str(
+                                            R.string.error_verification_required_play,
+                                            "Security verification is required to play this video."
+                                        )
                                 )
                             )
                         }
                         else -> {
                             if (claimResp.code() in 400..499 && claimResp.code() != 429) {
                                 val msg = apiErr?.error?.takeIf { it.isNotBlank() }
-                                    ?: "Gagal mengklaim sesi pemutaran (HTTP ${claimResp.code()})."
+                                    ?: IdlixTvApp.str(
+                                        R.string.error_claim_http,
+                                        "Failed to claim playback session (HTTP ${claimResp.code()}).",
+                                        claimResp.code()
+                                    )
                                 return@withContext Result.failure(Exception(msg))
                             }
                             delay(700L)
@@ -523,8 +572,16 @@ class IdlixRepository(
                     }
                 } catch (e: Exception) {
                     if (attempt >= 15) {
+                        val cause = e.localizedMessage?.takeIf { it.isNotBlank() }
+                            ?: IdlixTvApp.str(R.string.error_network_generic, "Network error")
                         return@withContext Result.failure(
-                            Exception("Gagal menghubungi server klaim pemutaran: ${e.localizedMessage ?: "Network error"}")
+                            Exception(
+                                IdlixTvApp.str(
+                                    R.string.error_claim_network,
+                                    "Failed to reach playback server: $cause",
+                                    cause
+                                )
+                            )
                         )
                     }
                     delay(700L)
@@ -534,15 +591,22 @@ class IdlixRepository(
             val claimRes = validClaimRes
             if (claimRes == null || claimRes.claim.isBlank()) {
                 return@withContext Result.failure(
-                    Exception("Gagal mengklaim sesi pemutaran. Silakan coba lagi.")
+                    Exception(
+                        IdlixTvApp.str(
+                            R.string.error_claim_failed,
+                            "Failed to claim playback session. Please try again."
+                        )
+                    )
                 )
             }
 
             // Step 5: Normalize & try redeem endpoints sequentially with mode = "browser"
             val redeemCandidates = buildRedeemUrls(claimRes.redeemUrl, activeOrigin)
             var redeemRes: RedeemResponse? = null
+            val redeemFailures = mutableListOf<String>()
 
             for (candidateUrl in redeemCandidates) {
+                val endpointLabel = summarizeEndpoint(candidateUrl)
                 try {
                     if (candidateUrl.contains("idlix", ignoreCase = true) && extractedDid.isNotBlank()) {
                         candidateUrl.toHttpUrlOrNull()?.let { parsed ->
@@ -559,16 +623,37 @@ class IdlixRepository(
                         redeemRes = resp
                         break
                     }
+                    val emptyReason = resp.code.takeIf { it.isNotBlank() }
+                        ?.let { code ->
+                            IdlixTvApp.str(
+                                R.string.error_hls_empty_url_code,
+                                "HTTP 200 (empty stream URL, code=$code)",
+                                code
+                            )
+                        }
+                        ?: IdlixTvApp.str(
+                            R.string.error_hls_empty_url,
+                            "HTTP 200 (empty stream URL)"
+                        )
+                    Log.w(TAG, "redeem empty url ($candidateUrl): $emptyReason")
+                    redeemFailures.add("[$endpointLabel] $emptyReason")
                 } catch (httpEx: HttpException) {
                     val errText = runCatching { httpEx.response()?.errorBody()?.string().orEmpty() }.getOrDefault("")
                     Log.w(TAG, "redeem failed ($candidateUrl): HTTP ${httpEx.code()} $errText")
+                    val apiErr = parseApiError(errText)
+                    val detail = formatHttpErrorDetail(httpEx.code(), apiErr, errText)
+                    redeemFailures.add("[$endpointLabel] $detail")
                 } catch (e: Exception) {
-                    Log.w(TAG, "redeem failed ($candidateUrl): ${e.message}")
+                    Log.w(TAG, "redeem failed ($candidateUrl): ${e.javaClass.simpleName}: ${e.message}")
+                    val detail = formatExceptionDetail(e)
+                    redeemFailures.add("[$endpointLabel] $detail")
                 }
             }
 
             if (redeemRes == null || redeemRes.url.isBlank()) {
-                return@withContext Result.failure(Exception("Gagal mengambil master playlist HLS."))
+                return@withContext Result.failure(
+                    Exception(formatRedeemFailureMessage(redeemFailures))
+                )
             }
 
             // Step 6: SubDL fallback if no Indonesian subtitle returned
@@ -612,7 +697,10 @@ class IdlixRepository(
     companion object {
         private const val TAG = "IdlixRepository"
         private const val CACHE_TTL_MS = 60 * 60 * 1000L // 60 minutes
+        private const val MAX_ERROR_DETAIL_LENGTH = 120
+        private const val MAX_FAILURE_LINES = 4
         private val OWNER_DID_REGEX = Regex(""""owner":"d:([^"]+)"""")
+        private val WHITESPACE_REGEX = Regex("\\s+")
 
         private val playbackCache = ConcurrentHashMap<String, CachedPlayback>()
         private val activePrewarms = ConcurrentHashMap<String, Deferred<Result<ResolvedPlayback>>>()
@@ -671,6 +759,74 @@ class IdlixRepository(
             }
             candidates.add(IdlixSource.DEFAULT_REDEEM_URL)
             return candidates.toList()
+        }
+
+        internal fun summarizeEndpoint(rawUrl: String): String {
+            val parsed = rawUrl.toHttpUrlOrNull()
+            return if (parsed != null) {
+                "${parsed.host}${parsed.encodedPath}"
+            } else {
+                rawUrl.substringBefore('?').take(80)
+            }
+        }
+
+        internal fun formatHttpErrorDetail(
+            httpCode: Int,
+            apiError: ApiErrorResponse?,
+            rawBody: String
+        ): String {
+            val structured = listOfNotNull(
+                apiError?.code?.trim()?.takeIf { it.isNotBlank() },
+                apiError?.error?.trim()?.takeIf { it.isNotBlank() }
+            ).joinToString(": ")
+
+            val reason = when {
+                structured.isNotBlank() -> structured
+                rawBody.isBlank() -> ""
+                rawBody.trimStart().startsWith("<") -> "HTML response"
+                else -> rawBody.replace(WHITESPACE_REGEX, " ").trim()
+            }
+
+            return if (reason.isBlank()) {
+                "HTTP $httpCode"
+            } else {
+                "HTTP $httpCode (${truncateDetail(reason)})"
+            }
+        }
+
+        internal fun formatExceptionDetail(error: Throwable): String {
+            val name = error.javaClass.simpleName.ifBlank { "Error" }
+            val msg = error.message?.replace(WHITESPACE_REGEX, " ")?.trim().orEmpty()
+            return if (msg.isBlank()) {
+                name
+            } else {
+                "$name: ${truncateDetail(msg)}"
+            }
+        }
+
+        internal fun formatRedeemFailureMessage(failureDetails: List<String>): String {
+            val base = IdlixTvApp.str(
+                R.string.error_hls_playlist_fetch,
+                "Failed to fetch HLS master playlist."
+            )
+            val cleaned = failureDetails
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(MAX_FAILURE_LINES)
+            return if (cleaned.isEmpty()) {
+                base
+            } else {
+                "$base\n${cleaned.joinToString("\n")}"
+            }
+        }
+
+        private fun truncateDetail(text: String): String {
+            return if (text.length <= MAX_ERROR_DETAIL_LENGTH) {
+                text
+            } else {
+                text.take(MAX_ERROR_DETAIL_LENGTH - 1) + "…"
+            }
         }
     }
 }

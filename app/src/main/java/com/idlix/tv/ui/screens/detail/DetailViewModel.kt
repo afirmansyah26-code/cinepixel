@@ -2,6 +2,8 @@ package com.idlix.tv.ui.screens.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.model.EpisodeItem
 import com.idlix.tv.data.model.MovieDetail
 import com.idlix.tv.data.model.Season
@@ -53,7 +55,10 @@ class DetailViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = e.localizedMessage ?: "Gagal memuat detail"
+                    error = e.localizedMessage ?: IdlixTvApp.str(
+                        R.string.error_load_detail,
+                        "Failed to load details."
+                    )
                 )
             }
         }

@@ -217,6 +217,49 @@ class IdlixModelTest {
     }
 
     @Test
+    fun testRedeemErrorFormatting() {
+        assertEquals(
+            "example.com/api/play",
+            IdlixRepository.summarizeEndpoint("https://example.com/api/play?token=secret")
+        )
+        assertEquals(
+            "HTTP 403 (FORBIDDEN: Access denied)",
+            IdlixRepository.formatHttpErrorDetail(
+                httpCode = 403,
+                apiError = ApiErrorResponse(error = "Access denied", code = "FORBIDDEN"),
+                rawBody = """{"code":"FORBIDDEN","error":"Access denied"}"""
+            )
+        )
+        assertEquals(
+            "HTTP 502 (HTML response)",
+            IdlixRepository.formatHttpErrorDetail(
+                httpCode = 502,
+                apiError = null,
+                rawBody = "<html><body>Bad Gateway</body></html>"
+            )
+        )
+        assertEquals(
+            "IllegalStateException: timeout",
+            IdlixRepository.formatExceptionDetail(IllegalStateException("timeout"))
+        )
+        assertEquals(
+            "Failed to fetch HLS master playlist.",
+            IdlixRepository.formatRedeemFailureMessage(emptyList())
+        )
+        val formatted = IdlixRepository.formatRedeemFailureMessage(
+            listOf(
+                "[example.com/a] HTTP 404",
+                "[example.com/a] HTTP 404",
+                "[example.com/b] IOException: reset"
+            )
+        )
+        assertEquals(
+            "Failed to fetch HLS master playlist.\n[example.com/a] HTTP 404\n[example.com/b] IOException: reset",
+            formatted
+        )
+    }
+
+    @Test
     fun testRealLiveSearchApi() = kotlinx.coroutines.runBlocking {
         if (System.getenv("RUN_LIVE_TESTS") != "true") {
             return@runBlocking

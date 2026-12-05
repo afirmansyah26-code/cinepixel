@@ -794,7 +794,7 @@ fun MobileAccountScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Hybrid Android Mobile & TV",
+                            text = stringResource(R.string.about_subtitle),
                             color = CinemaTextMuted,
                             fontSize = 11.sp
                         )

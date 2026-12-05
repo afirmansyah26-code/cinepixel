@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.local.WatchHistoryStore
 import com.idlix.tv.data.model.EpisodeItem
 import com.idlix.tv.data.model.ResolvedPlayback
@@ -153,7 +155,10 @@ class PlayerViewModel(
             }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = err.localizedMessage ?: "Failed to play video",
+                    error = err.localizedMessage ?: IdlixTvApp.str(
+                        R.string.failed_to_play,
+                        "Failed to play video"
+                    ),
                     turnstilePending = null
                 )
             }
@@ -195,6 +200,19 @@ class PlayerViewModel(
     fun cancelTurnstile() {
         _uiState.value = _uiState.value.copy(turnstilePending = null)
         turnstileDeferred?.complete(null)
+    }
+
+    fun reportPlaybackError(message: String) {
+        IdlixRepository.clearPlaybackCache()
+        val clean = message.trim().ifBlank {
+            IdlixTvApp.str(R.string.failed_to_play, "Failed to play video")
+        }
+        _uiState.value = _uiState.value.copy(
+            isLoading = false,
+            resolvedStream = null,
+            error = clean,
+            turnstilePending = null
+        )
     }
 
     private fun resolveNextEpisode(

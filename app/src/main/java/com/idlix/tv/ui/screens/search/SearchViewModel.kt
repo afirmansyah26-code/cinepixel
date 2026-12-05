@@ -2,6 +2,8 @@ package com.idlix.tv.ui.screens.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.model.SearchResultItem
 import com.idlix.tv.data.repository.IdlixRepository
 import kotlinx.coroutines.Job
@@ -48,7 +50,10 @@ class SearchViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = e.localizedMessage ?: "Pencarian gagal"
+                    error = e.localizedMessage ?: IdlixTvApp.str(
+                        R.string.error_search_failed,
+                        "Search failed."
+                    )
                 )
             }
         }

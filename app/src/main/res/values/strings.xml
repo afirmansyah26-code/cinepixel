@@ -137,4 +137,38 @@
     <string name="screen_locked">Screen locked</string>
     <string name="tap_to_unlock">Tap unlock button</string>
     <string name="rotate_screen">Rotate</string>
+    <string name="about_subtitle">Hybrid Android Mobile &amp; TV</string>
+
+    <!-- Status & Error Messages -->
+    <string name="error_no_episodes">No episodes available for this series.</string>
+    <string name="error_play_info_http">Failed to fetch playback info (HTTP %d).</string>
+    <string name="error_play_token_missing">Failed to obtain playback token.</string>
+    <string name="error_verification_required">Security verification is required.</string>
+    <string name="error_verification_required_play">Security verification is required to play this video.</string>
+    <string name="error_verification_cancelled">Security verification was cancelled.</string>
+    <string name="error_verification_unavailable">Playback verification is currently unavailable. Please try again.</string>
+    <string name="error_playback_title_limit">Playback title limit reached.</string>
+    <string name="error_claim_http">Failed to claim playback session (HTTP %d).</string>
+    <string name="error_claim_network">Failed to reach playback server: %s</string>
+    <string name="error_network_generic">Network error</string>
+    <string name="error_claim_failed">Failed to claim playback session. Please try again.</string>
+    <string name="error_hls_playlist_fetch">Failed to fetch HLS master playlist.</string>
+    <string name="error_hls_empty_url">HTTP 200 (empty stream URL)</string>
+    <string name="error_hls_empty_url_code">HTTP 200 (empty stream URL, code=%s)</string>
+    <string name="error_hls_playback">Failed to play HLS stream.</string>
+    <string name="error_auth_fields_required">Email/username and password are required.</string>
+    <string name="error_auth_user_missing">Signed in, but account profile data was not found.</string>
+    <string name="error_auth_rate_limited">Too many sign-in attempts. Please try again later.</string>
+    <string name="error_auth_failed_http">Sign-in failed (HTTP %d).</string>
+    <string name="error_auth_network">Failed to connect to sign-in server.</string>
+    <string name="error_auth_empty_profile">Account data is empty.</string>
+    <string name="error_auth_session_expired">Your session has expired.</string>
+    <string name="status_signed_in_as">Signed in as %s</string>
+    <string name="status_session_active_as">Session active (%s)</string>
+    <string name="error_refresh_session">Failed to refresh session.</string>
+    <string name="status_signed_out">Signed out successfully.</string>
+    <string name="error_load_detail">Failed to load details.</string>
+    <string name="error_load_movies">Failed to load movies catalog.</string>
+    <string name="error_load_series">Failed to load TV series catalog.</string>
+    <string name="error_search_failed">Search failed.</string>
 </resources>

@@ -3,6 +3,8 @@ package com.idlix.tv.ui.screens.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.local.WatchHistoryStore
 import com.idlix.tv.data.model.MovieItem
 import com.idlix.tv.data.model.SeriesItem
@@ -78,7 +80,10 @@ class HomeViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = e.localizedMessage ?: "Terjadi kesalahan saat memuat data"
+                    error = e.localizedMessage ?: IdlixTvApp.str(
+                        R.string.loading_error,
+                        "An error occurred while loading data"
+                    )
                 )
             }
         }

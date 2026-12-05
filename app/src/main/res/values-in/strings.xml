@@ -78,7 +78,7 @@
     <string name="active_backend_url">Mirror Aktif: %s</string>
     <string name="test_backend_connection">Uji Koneksi</string>
     <string name="testing">Menguji...</string>
-    <string name="reset_default_url">Reset Mirror Default</string>
+    <string name="reset_default_url">Reset Mirror Bawaan</string>
     <string name="dns_header">DNS-over-HTTPS (DoH)</string>
     <string name="dns_desc">Membantu menembus blokir DNS ISP agar katalog dan video berjalan lancar.</string>
     <string name="dns_cloudflare">Cloudflare</string>
@@ -88,7 +88,7 @@
     <string name="subdl_api_header">SubDL API Key (Subtitle Alternatif)</string>
     <string name="subdl_api_desc">Digunakan untuk mencari &amp; mengunduh subtitle otomatis dari SubDL.com jika subtitle bawaan tidak tersedia.</string>
     <string name="test_subdl_key">Uji SubDL Key</string>
-    <string name="reset_default_key">Reset Default Key</string>
+    <string name="reset_default_key">Reset Kunci Bawaan</string>
     <string name="save_all_settings">Simpan Pengaturan</string>
     <string name="settings_saved_success">Pengaturan berhasil disimpan &amp; diterapkan!</string>
     <string name="backend_testing">Menguji koneksi ke mirror...</string>
@@ -104,13 +104,13 @@
     <string name="press_ok_to_play">Tekan OK untuk putar</string>
     <string name="jumping_to">Melompat ke %s…</string>
     <string name="play_next_episode">Putar Sekarang</string>
-    <string name="next_episode_in_seconds">Putar otomatis dalam %ds</string>
+    <string name="next_episode_in_seconds">Putar otomatis dalam %d dtk</string>
     <string name="dismiss">Tutup</string>
     <string name="about">Tentang</string>
     <string name="version_format">v%1$s</string>
     <string name="open_github">Repositori GitHub</string>
     <string name="aspect_ratio">Ukuran video</string>
-    <string name="aspect_fit">Fit</string>
+    <string name="aspect_fit">Pas</string>
     <string name="aspect_zoom">Zoom</string>
     <string name="aspect_stretch">Regang</string>
 
@@ -137,4 +137,38 @@
     <string name="screen_locked">Layar terkunci</string>
     <string name="tap_to_unlock">Ketuk tombol buka kunci</string>
     <string name="rotate_screen">Putar</string>
+    <string name="about_subtitle">Aplikasi Hybrid Android Mobile &amp; TV</string>
+
+    <!-- Status & Error Messages -->
+    <string name="error_no_episodes">Tidak ada episode yang tersedia untuk serial ini.</string>
+    <string name="error_play_info_http">Gagal memperoleh info pemutaran (HTTP %d).</string>
+    <string name="error_play_token_missing">Gagal memperoleh token pemutaran.</string>
+    <string name="error_verification_required">Verifikasi keamanan diperlukan.</string>
+    <string name="error_verification_required_play">Verifikasi keamanan diperlukan untuk memutar video.</string>
+    <string name="error_verification_cancelled">Verifikasi keamanan dibatalkan.</string>
+    <string name="error_verification_unavailable">Verifikasi pemutaran sedang tidak tersedia. Silakan coba lagi.</string>
+    <string name="error_playback_title_limit">Batas pemutaran judul tercapai.</string>
+    <string name="error_claim_http">Gagal mengklaim sesi pemutaran (HTTP %d).</string>
+    <string name="error_claim_network">Gagal menghubungi server klaim pemutaran: %s</string>
+    <string name="error_network_generic">Kesalahan jaringan</string>
+    <string name="error_claim_failed">Gagal mengklaim sesi pemutaran. Silakan coba lagi.</string>
+    <string name="error_hls_playlist_fetch">Gagal mengambil master playlist HLS.</string>
+    <string name="error_hls_empty_url">HTTP 200 (URL stream kosong)</string>
+    <string name="error_hls_empty_url_code">HTTP 200 (URL stream kosong, code=%s)</string>
+    <string name="error_hls_playback">Gagal memutar stream HLS.</string>
+    <string name="error_auth_fields_required">Email/username dan kata sandi wajib diisi.</string>
+    <string name="error_auth_user_missing">Login berhasil tetapi data akun tidak ditemukan.</string>
+    <string name="error_auth_rate_limited">Terlalu banyak percobaan login. Silakan coba lagi nanti.</string>
+    <string name="error_auth_failed_http">Gagal masuk (HTTP %d).</string>
+    <string name="error_auth_network">Gagal terhubung ke server login.</string>
+    <string name="error_auth_empty_profile">Data akun kosong.</string>
+    <string name="error_auth_session_expired">Sesi akun telah berakhir.</string>
+    <string name="status_signed_in_as">Berhasil masuk sebagai %s</string>
+    <string name="status_session_active_as">Sesi aktif (%s)</string>
+    <string name="error_refresh_session">Gagal memperbarui sesi.</string>
+    <string name="status_signed_out">Berhasil keluar dari akun.</string>
+    <string name="error_load_detail">Gagal memuat detail.</string>
+    <string name="error_load_movies">Gagal memuat katalog film.</string>
+    <string name="error_load_series">Gagal memuat katalog serial TV.</string>
+    <string name="error_search_failed">Pencarian gagal.</string>
 </resources>

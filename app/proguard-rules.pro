@@ -1,15 +1,16 @@
 # Keep Kotlinx Serialization
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 
 -keepclassmembers class * {
     @kotlinx.serialization.Serializable <fields>;
 }
 -keepclassmembers class * {
-    kotlinx.serialization.KSerializer serializer();
+    kotlinx.serialization.KSerializer serializer(...);
 }
--keepclassmembers class **$companion {
-    kotlinx.serialization.KSerializer serializer();
+-keepclassmembers class **$Companion {
+    kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class com.idlix.tv.**$$serializer { *; }
 
 # Preserve Data Models & StoredCookie for JSON serialization
 -keep class com.idlix.tv.data.model.** { *; }
@@ -29,6 +30,7 @@
 -dontwarn okio.**
 -dontwarn retrofit2.**
 -keep class retrofit2.** { *; }
+-keep interface com.idlix.tv.data.api.*Service { *; }
 -keepattributes Exceptions
 
 # Media3 / ExoPlayer

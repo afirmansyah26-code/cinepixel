@@ -1,5 +1,7 @@
 package com.idlix.tv.data.repository
 
+import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.api.ApiClient
 import com.idlix.tv.data.api.AuthApiService
 import com.idlix.tv.data.local.AuthCookieJar
@@ -47,7 +49,12 @@ class AuthRepository(
     ): AuthLoginResult = withContext(Dispatchers.IO) {
         val trimmedId = identifier.trim()
         if (trimmedId.isBlank() || password.isBlank()) {
-            return@withContext AuthLoginResult.Error("Email/username dan kata sandi wajib diisi.")
+            return@withContext AuthLoginResult.Error(
+                IdlixTvApp.str(
+                    R.string.error_auth_fields_required,
+                    "Email/username and password are required."
+                )
+            )
         }
 
         val request = LoginRequest(
@@ -80,7 +87,12 @@ class AuthRepository(
                     IdlixRepository.clearPlaybackCache()
                     return@withContext AuthLoginResult.Success(meUser)
                 }
-                return@withContext AuthLoginResult.Error("Login berhasil tetapi data akun tidak ditemukan.")
+                return@withContext AuthLoginResult.Error(
+                    IdlixTvApp.str(
+                        R.string.error_auth_user_missing,
+                        "Signed in, but account profile data was not found."
+                    )
+                )
             }
 
             val errText = runCatching { response.errorBody()?.string() }.getOrNull()
@@ -96,16 +108,28 @@ class AuthRepository(
             if (response.code() == 429) {
                 return@withContext AuthLoginResult.Error(
                     message = err?.error?.takeIf { it.isNotBlank() }
-                        ?: "Terlalu banyak percobaan login. Silakan coba lagi nanti.",
+                        ?: IdlixTvApp.str(
+                            R.string.error_auth_rate_limited,
+                            "Too many sign-in attempts. Please try again later."
+                        ),
                     code = err?.code
                 )
             }
 
             val fallbackMessage = err?.error?.takeIf { it.isNotBlank() }
-                ?: "Gagal masuk (HTTP ${response.code()})"
+                ?: IdlixTvApp.str(
+                    R.string.error_auth_failed_http,
+                    "Sign-in failed (HTTP ${response.code()}).",
+                    response.code()
+                )
             AuthLoginResult.Error(fallbackMessage, err?.code)
         } catch (e: Exception) {
-            AuthLoginResult.Error(e.localizedMessage ?: "Gagal terhubung ke server login.")
+            AuthLoginResult.Error(
+                e.localizedMessage ?: IdlixTvApp.str(
+                    R.string.error_auth_network,
+                    "Failed to connect to sign-in server."
+                )
+            )
         }
     }
 
@@ -122,13 +146,27 @@ class AuthRepository(
                     cookieJar.setCachedUser(user)
                     return@withContext Result.success(user)
                 }
-                return@withContext Result.failure(Exception("Data akun kosong"))
+                return@withContext Result.failure(
+                    Exception(
+                        IdlixTvApp.str(
+                            R.string.error_auth_empty_profile,
+                            "Account data is empty."
+                        )
+                    )
+                )
             }
 
             if (response.code() == 401) {
                 cookieJar.clearAuthSession()
                 onSessionCleared()
-                return@withContext Result.failure(Exception("Sesi akun telah berakhir"))
+                return@withContext Result.failure(
+                    Exception(
+                        IdlixTvApp.str(
+                            R.string.error_auth_session_expired,
+                            "Your session has expired."
+                        )
+                    )
+                )
             }
 
             val errText = runCatching { response.errorBody()?.string() }.getOrNull()

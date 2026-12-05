@@ -2,6 +2,8 @@ package com.idlix.tv.ui.screens.series
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.idlix.tv.IdlixTvApp
+import com.idlix.tv.R
 import com.idlix.tv.data.model.MovieItem
 import com.idlix.tv.data.model.SeriesItem
 import com.idlix.tv.data.repository.IdlixRepository
@@ -65,7 +67,10 @@ class SeriesViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = e.localizedMessage ?: "Gagal memuat katalog serial TV"
+                    error = e.localizedMessage ?: IdlixTvApp.str(
+                        R.string.error_load_series,
+                        "Failed to load TV series catalog."
+                    )
                 )
             }
         }

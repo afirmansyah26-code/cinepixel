@@ -1,6 +1,7 @@
 package com.idlix.tv
 
 import android.app.Application
+import androidx.annotation.StringRes
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -41,5 +42,16 @@ class IdlixTvApp : Application(), ImageLoaderFactory {
     companion object {
         lateinit var appContext: Application
             private set
+
+        fun str(@StringRes resId: Int, fallback: String, vararg args: Any): String {
+            return if (::appContext.isInitialized) {
+                runCatching {
+                    if (args.isEmpty()) appContext.getString(resId)
+                    else appContext.getString(resId, *args)
+                }.getOrDefault(fallback)
+            } else {
+                fallback
+            }
+        }
     }
 }

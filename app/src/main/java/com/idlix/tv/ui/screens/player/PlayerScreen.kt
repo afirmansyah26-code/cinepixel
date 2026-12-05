@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,14 +50,19 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -71,7 +79,7 @@ import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.idlix.tv.R
-import com.idlix.tv.data.api.IdlixSource
+import com.idlix.tv.data.api.ApiClient
 import com.idlix.tv.data.model.SubtitleTrack
 import com.idlix.tv.ui.components.TurnstileVerificationDialog
 import com.idlix.tv.ui.components.TvLoadingSpinner
@@ -88,7 +96,8 @@ import java.util.ArrayList
 @OptIn(UnstableApi::class)
 private class QueryPreservingDataSource(
     private val upstream: androidx.media3.datasource.DataSource,
-    private val tokenQuery: String
+    private val tokenQuery: String,
+    private val allowedHost: String?
 ) : androidx.media3.datasource.DataSource {
 
     override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
@@ -98,7 +107,9 @@ private class QueryPreservingDataSource(
     override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
         val uri = dataSpec.uri
         val uriStr = uri.toString()
-        val finalUri = if (tokenQuery.isNotBlank() && !uriStr.contains("t=")) {
+        val sameHost = allowedHost.isNullOrBlank() ||
+            uri.host.equals(allowedHost, ignoreCase = true)
+        val finalUri = if (sameHost && tokenQuery.isNotBlank() && !uriStr.contains("t=")) {
             val delimiter = if (uriStr.contains("?")) "&" else "?"
             Uri.parse("$uriStr$delimiter$tokenQuery")
         } else {
@@ -128,11 +139,49 @@ private class QueryPreservingDataSource(
 @OptIn(UnstableApi::class)
 private class QueryPreservingDataSourceFactory(
     private val upstreamFactory: androidx.media3.datasource.DataSource.Factory,
-    private val tokenQuery: String
+    private val tokenQuery: String,
+    private val allowedHost: String?
 ) : androidx.media3.datasource.DataSource.Factory {
     override fun createDataSource(): androidx.media3.datasource.DataSource {
-        return QueryPreservingDataSource(upstreamFactory.createDataSource(), tokenQuery)
+        return QueryPreservingDataSource(upstreamFactory.createDataSource(), tokenQuery, allowedHost)
     }
+}
+
+private fun safeSeekForward(player: Player, deltaMs: Long = 10_000L) {
+    val dur = player.duration
+    val target = player.currentPosition + deltaMs
+    val clamped = if (dur > 0L && dur != C.TIME_UNSET) target.coerceAtMost(dur) else target
+    player.seekTo(clamped.coerceAtLeast(0L))
+}
+
+@OptIn(UnstableApi::class)
+private fun formatPlaybackError(context: Context, error: PlaybackException): String {
+    var cursor: Throwable? = error.cause
+    var httpCause: HttpDataSource.InvalidResponseCodeException? = null
+    var depth = 0
+    while (cursor != null && depth < 6) {
+        if (cursor is HttpDataSource.InvalidResponseCodeException) {
+            httpCause = cursor
+            break
+        }
+        cursor = cursor.cause
+        depth++
+    }
+    val detail = when {
+        httpCause != null -> {
+            val statusText = httpCause.responseMessage?.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+            "${error.errorCodeName} (HTTP ${httpCause.responseCode}$statusText)"
+        }
+        error.cause != null -> {
+            val causeName = error.cause?.javaClass?.simpleName.orEmpty()
+            val causeMsg = error.cause?.message?.replace(Regex("\\s+"), " ")?.trim()?.take(120).orEmpty()
+            if (causeMsg.isNotBlank()) "${error.errorCodeName}: $causeName ($causeMsg)"
+            else "${error.errorCodeName}: $causeName"
+        }
+        else -> error.errorCodeName
+    }
+    val headline = context.getString(R.string.error_hls_playback)
+    return "$headline\n$detail"
 }
 
 @OptIn(UnstableApi::class)
@@ -197,8 +246,8 @@ fun PlayerScreen(
         }
 
         onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (!isTv) {
-                window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 controller?.show(WindowInsetsCompat.Type.systemBars())
                 activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
@@ -349,9 +398,7 @@ fun PlayerScreen(
                                     }
                                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
                                         if (!showControls) {
-                                            activePlayer?.let { p ->
-                                                p.seekTo((p.currentPosition + 10000L).coerceAtMost(p.duration))
-                                            }
+                                            activePlayer?.let { p -> safeSeekForward(p) }
                                             showControls = true
                                             true
                                         } else false
@@ -403,20 +450,37 @@ fun PlayerScreen(
                 }
             }
         } else if (uiState.error != null) {
+            val fullError = uiState.error ?: stringResource(R.string.failed_to_play)
+            val errorLines = fullError.lines().filter { it.isNotBlank() }
+            val errorHeadline = errorLines.firstOrNull() ?: fullError
+            val errorDetails = errorLines.drop(1).joinToString("\n")
+
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .widthIn(max = 580.dp)
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = uiState.error ?: stringResource(R.string.failed_to_play),
+                    text = errorHeadline,
                     color = NetflixWhite,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
+                if (errorDetails.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorDetails,
+                        color = NetflixLightGray,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 Spacer(modifier = Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (isTv) {
@@ -475,20 +539,32 @@ fun PlayerScreen(
         } else if (uiState.resolvedStream != null) {
             val resolved = uiState.resolvedStream!!
 
-            val tokenQuery = remember(resolved.hlsMasterUrl) {
-                runCatching { Uri.parse(resolved.hlsMasterUrl).query.orEmpty() }.getOrDefault("")
+            val parsedMasterUri = remember(resolved.hlsMasterUrl) {
+                runCatching { Uri.parse(resolved.hlsMasterUrl) }.getOrNull()
+            }
+            val tokenQuery = remember(parsedMasterUri) {
+                parsedMasterUri?.query.orEmpty()
+            }
+            val masterHost = remember(parsedMasterUri) {
+                parsedMasterUri?.host
+            }
+            val activeOrigin = remember(resolved.hlsMasterUrl) {
+                ApiClient.getActiveOrigin()
             }
 
-            val httpDataSourceFactory = remember(tokenQuery) {
-                val baseHttp = DefaultHttpDataSource.Factory()
+            val baseHttpFactory = remember(activeOrigin) {
+                OkHttpDataSource.Factory(ApiClient.playerOkHttpClient)
                     .setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
                     .setDefaultRequestProperties(
                         mapOf(
-                            "Referer" to IdlixSource.REFERER,
-                            "Origin" to IdlixSource.ORIGIN
+                            "Referer" to "$activeOrigin/",
+                            "Origin" to activeOrigin
                         )
                     )
-                QueryPreservingDataSourceFactory(baseHttp, tokenQuery)
+            }
+
+            val httpDataSourceFactory = remember(baseHttpFactory, tokenQuery, masterHost) {
+                QueryPreservingDataSourceFactory(baseHttpFactory, tokenQuery, masterHost)
             }
 
             fun buildMediaSource(
@@ -518,13 +594,17 @@ fun PlayerScreen(
                     .build()
 
                 val subUri = Uri.parse(sub.path)
-                val subDataSourceFactory = if (subUri.scheme == "file" || subUri.scheme == null) {
-                    DefaultDataSource.Factory(context)
-                } else {
-                    httpDataSourceFactory
+                val subDataSourceFactory = when {
+                    subUri.scheme == "file" || subUri.scheme == null ->
+                        DefaultDataSource.Factory(context)
+                    !masterHost.isNullOrBlank() && subUri.host.equals(masterHost, ignoreCase = true) ->
+                        httpDataSourceFactory
+                    else ->
+                        baseHttpFactory
                 }
 
                 val subtitleSource = SingleSampleMediaSource.Factory(subDataSourceFactory)
+                    .setTreatLoadErrorsAsEndOfStream(true)
                     .createMediaSource(subtitleConfig, C.TIME_UNSET)
 
                 return MergingMediaSource(hlsSource, subtitleSource)
@@ -625,7 +705,20 @@ fun PlayerScreen(
                 }
             }
 
-            DisposableEffect(exoPlayer) {
+            val lifecycleOwner = context as? LifecycleOwner
+            DisposableEffect(exoPlayer, lifecycleOwner) {
+                val lifecycleObserver = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_STOP) {
+                        runCatching {
+                            if (exoPlayer.isPlaying) exoPlayer.pause()
+                            val pos = exoPlayer.currentPosition
+                            val dur = exoPlayer.duration
+                            if (dur > 0L) viewModel.saveProgress(pos, dur)
+                        }
+                    }
+                }
+                lifecycleOwner?.lifecycle?.addObserver(lifecycleObserver)
+
                 val playerListener = object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_ENDED) {
@@ -635,6 +728,10 @@ fun PlayerScreen(
                         }
                     }
 
+                    override fun onPlayerError(error: PlaybackException) {
+                        viewModel.reportPlaybackError(formatPlaybackError(context, error))
+                    }
+
                     override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                         playerViewRef.value?.let { applyPlayerResizeMode(it, resizeMode) }
                     }
@@ -642,6 +739,7 @@ fun PlayerScreen(
                 exoPlayer.addListener(playerListener)
 
                 onDispose {
+                    lifecycleOwner?.lifecycle?.removeObserver(lifecycleObserver)
                     runCatching {
                         exoPlayer.removeListener(playerListener)
                         val finalPos = exoPlayer.currentPosition
@@ -700,7 +798,7 @@ fun PlayerScreen(
                         userInteractionCount++
                     },
                     onSeekForward = {
-                        exoPlayer.seekTo((exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration))
+                        safeSeekForward(exoPlayer)
                         showControls = true
                         userInteractionCount++
                     },
@@ -787,7 +885,7 @@ fun PlayerScreen(
                         userInteractionCount++
                     },
                     onSeekForward = {
-                        exoPlayer.seekTo((exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration))
+                        safeSeekForward(exoPlayer)
                         userInteractionCount++
                     },
                     onSeekTo = { targetMs ->
