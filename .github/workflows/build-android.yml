@@ -5,10 +5,26 @@ on:
     branches:
       - main
       - "feat/**"
+    tags:
+      - "v*"
   pull_request:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish APK to GitHub Releases"
+        required: false
+        type: boolean
+        default: false
+      release_tag:
+        description: "Release tag (optional, e.g. v1.0.0)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -39,10 +55,12 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release-keystore.jks"
+            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/release-keystore.jks"
             echo "store_file=$RUNNER_TEMP/release-keystore.jks" >> "$GITHUB_OUTPUT"
+            echo "is_signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "store_file=" >> "$GITHUB_OUTPUT"
+            echo "is_signed=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Debug & Release APKs
@@ -61,6 +79,12 @@ jobs:
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
           ls -lh dist/
 
+      - name: Verify release APK signature
+        if: steps.keystore.outputs.is_signed == 'true'
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)
+          "$APKSIGNER" verify --print-certs dist/CinePixel-release.apk
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -76,3 +100,55 @@ jobs:
           path: |
             dist/CinePixel-release.apk
             dist/SHA256SUMS.txt
+
+      - name: Determine release metadata
+        id: meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.publish_release }}" == "true" ]]; then
+            TAG="${{ inputs.release_tag }}"
+            if [ -z "$TAG" ]; then
+              VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+              TAG="v${VER:-1.0.0}"
+            fi
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          IS_SIGNED: ${{ steps.keystore.outputs.is_signed }}
+        run: |
+          RELEASE_APK="dist/CinePixel-${TAG}.apk"
+          cp dist/CinePixel-release.apk "$RELEASE_APK"
+          (cd dist && sha256sum "CinePixel-${TAG}.apk" > SHA256SUMS-release.txt)
+          APK_SHA=$(sha256sum "$RELEASE_APK" | awk '{print $1}')
+          APK_SIZE=$(du -h "$RELEASE_APK" | awk '{print $1}')
+          SIGN_STATUS=$( [ "$IS_SIGNED" = "true" ] && echo "Signed" || echo "Unsigned" )
+
+          printf "## CinePixel %s\n\n" "$TAG" > "$RUNNER_TEMP/notes.md"
+          printf "Hybrid Android Mobile & Android TV streaming app (direct v5.0.4 architecture).\n\n" >> "$RUNNER_TEMP/notes.md"
+          printf -- "- **Package ID**: \`com.cinepixel.app\`\n" >> "$RUNNER_TEMP/notes.md"
+          printf -- "- **Min SDK**: Android 8.0 (API 26)\n" >> "$RUNNER_TEMP/notes.md"
+          printf -- "- **APK**: \`CinePixel-%s.apk\` (%s, %s)\n" "$TAG" "$APK_SIZE" "$SIGN_STATUS" >> "$RUNNER_TEMP/notes.md"
+          printf -- "- **SHA-256**: \`%s\`\n\n" "$APK_SHA" >> "$RUNNER_TEMP/notes.md"
+          printf "### Catatan Pemasangan\n" >> "$RUNNER_TEMP/notes.md"
+          printf -- "- Unduh dan pasang \`CinePixel-%s.apk\` langsung di HP Android atau Android TV.\n" "$TAG" >> "$RUNNER_TEMP/notes.md"
+          printf -- "- Buka menu **Akun** untuk masuk dengan akun IDLIX Anda sebelum memutar film atau serial.\n" >> "$RUNNER_TEMP/notes.md"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RELEASE_APK" dist/SHA256SUMS-release.txt --clobber
+            gh release edit "$TAG" --title "CinePixel ${TAG}" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" "$RELEASE_APK" dist/SHA256SUMS-release.txt \
+              --title "CinePixel ${TAG}" \
+              --notes-file "$RUNNER_TEMP/notes.md"
+          fi
