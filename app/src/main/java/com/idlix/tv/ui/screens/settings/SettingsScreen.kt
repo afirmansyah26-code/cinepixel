@@ -3,7 +3,6 @@ package com.idlix.tv.ui.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -52,11 +51,12 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
-import com.idlix.tv.BuildConfig
 import com.idlix.tv.R
 import com.idlix.tv.data.api.ApiClient
+import com.idlix.tv.data.api.IdlixSource
 import com.idlix.tv.data.model.SubdlResponse
 import com.idlix.tv.data.repository.SubdlRepository
+import com.idlix.tv.ui.theme.CinemaSuccess
 import com.idlix.tv.ui.theme.NetflixBlack
 import com.idlix.tv.ui.theme.NetflixDarkCard
 import com.idlix.tv.ui.theme.NetflixLightGray
@@ -77,16 +77,16 @@ fun SettingsScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
 
-    // --- Backend API State ---
+    var selectedDns by remember { mutableStateOf(ApiClient.getDnsProvider()) }
+
     var currentActiveUrl by remember { mutableStateOf(ApiClient.getBaseUrl()) }
     var inputUrl by remember { mutableStateOf(currentActiveUrl) }
     var isUrlInputFocused by remember { mutableStateOf(false) }
 
-    var backendTestStatus by remember { mutableStateOf<String?>(null) }
-    var isTestingBackend by remember { mutableStateOf(false) }
-    var isBackendTestSuccess by remember { mutableStateOf(false) }
+    var mirrorTestStatus by remember { mutableStateOf<String?>(null) }
+    var isTestingMirror by remember { mutableStateOf(false) }
+    var isMirrorTestSuccess by remember { mutableStateOf(false) }
 
-    // --- SubDL API Key State ---
     var currentActiveApiKey by remember { mutableStateOf(SubdlRepository.getApiKey()) }
     var inputApiKey by remember { mutableStateOf(currentActiveApiKey) }
     var isApiKeyInputFocused by remember { mutableStateOf(false) }
@@ -95,24 +95,24 @@ fun SettingsScreen(
     var isTestingSubdl by remember { mutableStateOf(false) }
     var isSubdlTestSuccess by remember { mutableStateOf(false) }
 
-    // --- Global Save Notification ---
     var saveMessage by remember { mutableStateOf<String?>(null) }
 
-    // Test Backend API
-    fun runTestBackend(targetUrl: String) {
+    fun runTestMirror(targetUrl: String) {
         scope.launch {
-            isTestingBackend = true
-            backendTestStatus = context.getString(R.string.backend_testing)
+            isTestingMirror = true
+            mirrorTestStatus = context.getString(R.string.backend_testing)
             saveMessage = null
 
-            val formatted = if (targetUrl.endsWith("/")) targetUrl else "$targetUrl/"
-            val testEndpoint = "${formatted}api/movies?page=1&limit=1"
+            val normalized = targetUrl.trim().let {
+                val withScheme = if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it"
+                if (withScheme.endsWith("/")) withScheme else "$withScheme/"
+            }
 
             val result = withContext(Dispatchers.IO) {
                 val start = System.currentTimeMillis()
                 try {
                     val req = Request.Builder()
-                        .url(testEndpoint)
+                        .url("${normalized}api/movies?page=1&limit=1")
                         .get()
                         .build()
                     ApiClient.okHttpClient.newCall(req).execute().use { resp ->
@@ -128,13 +128,12 @@ fun SettingsScreen(
                 }
             }
 
-            isTestingBackend = false
-            isBackendTestSuccess = result.first
-            backendTestStatus = result.second
+            isTestingMirror = false
+            isMirrorTestSuccess = result.first
+            mirrorTestStatus = result.second
         }
     }
 
-    // Test SubDL API Key
     fun runTestSubdl(targetKey: String) {
         scope.launch {
             isTestingSubdl = true
@@ -153,9 +152,9 @@ fun SettingsScreen(
                     ApiClient.okHttpClient.newCall(req).execute().use { resp ->
                         if (resp.isSuccessful) {
                             val body = resp.body?.string().orEmpty()
-                            val parsed = try {
+                            val parsed = runCatching {
                                 ApiClient.json.decodeFromString<SubdlResponse>(body)
-                            } catch (_: Exception) { null }
+                            }.getOrNull()
 
                             if (parsed?.status == true) {
                                 Pair(true, context.getString(R.string.subdl_valid))
@@ -185,7 +184,6 @@ fun SettingsScreen(
             .padding(horizontal = 36.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Page Title Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = Icons.Default.Settings,
@@ -209,9 +207,7 @@ fun SettingsScreen(
             }
         }
 
-        // ==========================================
-        // SECTION 1: BACKEND API CONFIGURATION
-        // ==========================================
+        // Section 1: DNS-over-HTTPS (DoH)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -220,12 +216,60 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Dns,
-                    contentDescription = null,
-                    tint = NetflixWhite,
-                    modifier = Modifier.size(20.dp)
+                Icon(Icons.Default.Dns, contentDescription = null, tint = NetflixWhite, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.dns_header),
+                    color = NetflixWhite,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
                 )
+            }
+            Text(
+                text = stringResource(R.string.dns_desc),
+                color = NetflixLightGray,
+                fontSize = 12.sp
+            )
+            val dnsChoices = listOf(
+                ApiClient.DNS_CLOUDFLARE to stringResource(R.string.dns_cloudflare),
+                ApiClient.DNS_ADGUARD to stringResource(R.string.dns_adguard),
+                ApiClient.DNS_GOOGLE to stringResource(R.string.dns_google),
+                ApiClient.DNS_SYSTEM to stringResource(R.string.dns_system)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                dnsChoices.forEach { (id, label) ->
+                    val isSelected = selectedDns == id
+                    Button(
+                        onClick = {
+                            selectedDns = id
+                            ApiClient.setDnsProvider(id)
+                            saveMessage = context.getString(R.string.settings_saved_success)
+                        },
+                        colors = ButtonDefaults.colors(
+                            containerColor = if (isSelected) NetflixRed else NetflixBlack,
+                            focusedContainerColor = NetflixWhite,
+                            contentColor = NetflixWhite,
+                            focusedContentColor = NetflixBlack
+                        ),
+                        shape = ButtonDefaults.shape(RoundedCornerShape(6.dp)),
+                        modifier = Modifier.height(38.dp)
+                    ) {
+                        Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Section 2: IDLIX Mirror Domain
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(NetflixDarkCard, RoundedCornerShape(10.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Language, contentDescription = null, tint = NetflixWhite, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = stringResource(R.string.backend_api_header),
@@ -235,14 +279,18 @@ fun SettingsScreen(
                 )
             }
 
-            // Current URL Info
+            Text(
+                text = stringResource(R.string.mirror_domain_desc),
+                color = NetflixLightGray,
+                fontSize = 12.sp
+            )
+
             Text(
                 text = stringResource(R.string.active_backend_url, currentActiveUrl),
                 color = NetflixLightGray,
                 fontSize = 12.sp
             )
 
-            // Input Field URL
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -261,13 +309,9 @@ fun SettingsScreen(
                     onValueChange = {
                         inputUrl = it
                         saveMessage = null
-                        backendTestStatus = null
+                        mirrorTestStatus = null
                     },
-                    textStyle = TextStyle(
-                        color = NetflixWhite,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
+                    textStyle = TextStyle(color = NetflixWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(NetflixRed),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { keyboardController?.hide() }),
@@ -277,21 +321,16 @@ fun SettingsScreen(
                         .onFocusChanged { isUrlInputFocused = it.isFocused },
                     decorationBox = { inner ->
                         if (inputUrl.isEmpty()) {
-                            Text(
-                                text = "http://192.168.x.x:5376/",
-                                color = NetflixLightGray,
-                                fontSize = 13.sp
-                            )
+                            Text(text = IdlixSource.DEFAULT_BASE_URL, color = NetflixLightGray, fontSize = 13.sp)
                         }
                         inner()
                     }
                 )
             }
 
-            // Backend Actions
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
-                    onClick = { runTestBackend(inputUrl) },
+                    onClick = { runTestMirror(inputUrl) },
                     colors = ButtonDefaults.colors(
                         containerColor = NetflixBlack,
                         focusedContainerColor = NetflixWhite,
@@ -302,14 +341,10 @@ fun SettingsScreen(
                     modifier = Modifier.height(38.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isTestingBackend) stringResource(R.string.testing) else stringResource(R.string.test_backend_connection),
+                            text = if (isTestingMirror) stringResource(R.string.testing) else stringResource(R.string.test_backend_connection),
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
                         )
@@ -318,8 +353,8 @@ fun SettingsScreen(
 
                 Button(
                     onClick = {
-                        inputUrl = BuildConfig.BACKEND_API_URL
-                        backendTestStatus = null
+                        inputUrl = IdlixSource.DEFAULT_BASE_URL
+                        mirrorTestStatus = null
                         saveMessage = null
                     },
                     colors = ButtonDefaults.colors(
@@ -335,18 +370,18 @@ fun SettingsScreen(
                 }
             }
 
-            if (backendTestStatus != null) {
+            if (mirrorTestStatus != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = if (isBackendTestSuccess) Icons.Default.CheckCircle else Icons.Default.Error,
+                        imageVector = if (isMirrorTestSuccess) Icons.Default.CheckCircle else Icons.Default.Error,
                         contentDescription = null,
-                        tint = if (isBackendTestSuccess) Color(0xFF4CAF50) else NetflixRed,
+                        tint = if (isMirrorTestSuccess) CinemaSuccess else NetflixRed,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = backendTestStatus ?: "",
-                        color = if (isBackendTestSuccess) Color(0xFF4CAF50) else NetflixRed,
+                        text = mirrorTestStatus ?: "",
+                        color = if (isMirrorTestSuccess) CinemaSuccess else NetflixRed,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -354,9 +389,7 @@ fun SettingsScreen(
             }
         }
 
-        // ==========================================
-        // SECTION 2: THIRD-PARTY SUBTITLE (SUBDL)
-        // ==========================================
+        // Section 3: SubDL API Key
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -365,12 +398,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Subtitles,
-                    contentDescription = null,
-                    tint = NetflixWhite,
-                    modifier = Modifier.size(20.dp)
-                )
+                Icon(Icons.Default.Subtitles, contentDescription = null, tint = NetflixWhite, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = stringResource(R.string.subdl_api_header),
@@ -386,7 +414,6 @@ fun SettingsScreen(
                 fontSize = 12.sp
             )
 
-            // Input Field API Key
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -414,32 +441,17 @@ fun SettingsScreen(
                         saveMessage = null
                         subdlTestStatus = null
                     },
-                    textStyle = TextStyle(
-                        color = NetflixWhite,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
+                    textStyle = TextStyle(color = NetflixWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(NetflixRed),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { keyboardController?.hide() }),
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { isApiKeyInputFocused = it.isFocused },
-                    decorationBox = { inner ->
-                        if (inputApiKey.isEmpty()) {
-                            Text(
-                                text = "subdl__your_api_key_here",
-                                color = NetflixLightGray,
-                                fontSize = 13.sp
-                            )
-                        }
-                        inner()
-                    }
+                        .onFocusChanged { isApiKeyInputFocused = it.isFocused }
                 )
             }
 
-            // SubDL Actions
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = { runTestSubdl(inputApiKey) },
@@ -453,11 +465,7 @@ fun SettingsScreen(
                     modifier = Modifier.height(38.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (isTestingSubdl) stringResource(R.string.testing) else stringResource(R.string.test_subdl_key),
@@ -491,13 +499,13 @@ fun SettingsScreen(
                     Icon(
                         imageVector = if (isSubdlTestSuccess) Icons.Default.CheckCircle else Icons.Default.Error,
                         contentDescription = null,
-                        tint = if (isSubdlTestSuccess) Color(0xFF4CAF50) else NetflixRed,
+                        tint = if (isSubdlTestSuccess) CinemaSuccess else NetflixRed,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = subdlTestStatus ?: "",
-                        color = if (isSubdlTestSuccess) Color(0xFF4CAF50) else NetflixRed,
+                        color = if (isSubdlTestSuccess) CinemaSuccess else NetflixRed,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -505,9 +513,7 @@ fun SettingsScreen(
             }
         }
 
-        // ==========================================
-        // SECTION 3: SAVE ALL SETTINGS ACTION
-        // ==========================================
+        // Section 4: Save Action
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -515,13 +521,10 @@ fun SettingsScreen(
         ) {
             Button(
                 onClick = {
-                    // Save Backend URL
-                    val formattedUrl = if (inputUrl.endsWith("/")) inputUrl else "$inputUrl/"
-                    ApiClient.setBaseUrl(formattedUrl)
+                    ApiClient.setBaseUrl(inputUrl)
                     currentActiveUrl = ApiClient.getBaseUrl()
                     inputUrl = currentActiveUrl
 
-                    // Save SubDL Key
                     SubdlRepository.setApiKey(inputApiKey)
                     currentActiveApiKey = SubdlRepository.getApiKey()
                     inputApiKey = currentActiveApiKey
@@ -530,22 +533,15 @@ fun SettingsScreen(
                 },
                 colors = ButtonDefaults.colors(
                     containerColor = NetflixRed,
-                    focusedContainerColor = Color(0xFFE50914).copy(alpha = 0.8f),
+                    focusedContainerColor = NetflixRed.copy(alpha = 0.85f),
                     contentColor = NetflixWhite,
                     focusedContentColor = NetflixWhite
                 ),
                 shape = ButtonDefaults.shape(RoundedCornerShape(6.dp)),
                 modifier = Modifier.height(46.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Save,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.save_all_settings),
@@ -557,16 +553,11 @@ fun SettingsScreen(
 
             if (saveMessage != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = Color(0xFF4CAF50),
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = CinemaSuccess, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = saveMessage ?: "",
-                        color = Color(0xFF4CAF50),
+                        color = CinemaSuccess,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )

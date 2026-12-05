@@ -1,6 +1,7 @@
 package com.idlix.tv.ui.screens.player
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.idlix.tv.data.local.WatchHistoryStore
@@ -11,6 +12,7 @@ import com.idlix.tv.data.model.SubdlSubtitle
 import com.idlix.tv.data.model.SubtitleTrack
 import com.idlix.tv.data.repository.IdlixRepository
 import com.idlix.tv.data.repository.SubdlRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,13 @@ data class NextEpisodeInfo(
     val backdropUrl: String?
 )
 
+data class TurnstileRequest(
+    val siteKey: String,
+    val action: String,
+    val deviceId: String?,
+    val originUrl: String
+)
+
 data class PlayerUiState(
     val isLoading: Boolean = true,
     val countdownSeconds: Int = 0,
@@ -37,7 +46,8 @@ data class PlayerUiState(
     val subdlSubtitles: List<SubdlSubtitle> = emptyList(),
     val isSearchingSubdl: Boolean = false,
     val nextEpisode: NextEpisodeInfo? = null,
-    val isNextEpisodeDismissed: Boolean = false
+    val isNextEpisodeDismissed: Boolean = false,
+    val turnstilePending: TurnstileRequest? = null
 )
 
 class PlayerViewModel(
@@ -49,6 +59,8 @@ class PlayerViewModel(
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private var turnstileDeferred: CompletableDeferred<String?>? = null
 
     private var currentContentId: String = ""
     private var currentContentType: String = ""
@@ -69,6 +81,9 @@ class PlayerViewModel(
         seasonNumber: Int? = null,
         episodeNumber: Int? = null
     ) {
+        turnstileDeferred?.cancel()
+        turnstileDeferred = null
+
         currentContentId = contentId
         currentContentType = contentType
         currentContentTitle = title
@@ -80,7 +95,6 @@ class PlayerViewModel(
 
         val savedPos = historyStore.getSavedPosition(contentId)
 
-        // Immediately record in history so it tracks the title and images
         historyStore.recordStartPlayback(
             contentId = contentId,
             contentType = contentType,
@@ -97,10 +111,10 @@ class PlayerViewModel(
                 isLoading = true,
                 initialPositionMs = savedPos,
                 nextEpisode = null,
-                isNextEpisodeDismissed = false
+                isNextEpisodeDismissed = false,
+                turnstilePending = null
             )
 
-            // Asynchronously resolve the next episode in background for TV Series
             if (contentType == "episode" && !slug.isNullOrBlank()) {
                 resolveNextEpisode(
                     seriesSlug = slug,
@@ -119,26 +133,68 @@ class PlayerViewModel(
                 contentTitle = title,
                 onCountdown = { sec ->
                     _uiState.value = _uiState.value.copy(countdownSeconds = sec)
+                },
+                onTurnstileRequired = { siteKey, action, deviceId, originUrl ->
+                    awaitTurnstileToken(siteKey, action, deviceId, originUrl)
                 }
             )
 
             result.onSuccess { resolved ->
-                val defaultSub = resolved.subtitles.firstOrNull { it.lang == "id" }
+                val defaultSub = resolved.subtitles.firstOrNull { it.lang.equals("id", ignoreCase = true) }
                     ?: resolved.subtitles.firstOrNull()
 
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     resolvedStream = resolved,
                     selectedSubtitle = defaultSub,
-                    isSubtitleEnabled = defaultSub != null
+                    isSubtitleEnabled = defaultSub != null,
+                    turnstilePending = null
                 )
             }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = err.localizedMessage ?: "Failed to play video"
+                    error = err.localizedMessage ?: "Failed to play video",
+                    turnstilePending = null
                 )
             }
         }
+    }
+
+    private suspend fun awaitTurnstileToken(
+        siteKey: String,
+        action: String,
+        deviceId: String?,
+        originUrl: String
+    ): String? {
+        turnstileDeferred?.cancel()
+        val deferred = CompletableDeferred<String?>()
+        turnstileDeferred = deferred
+        _uiState.value = _uiState.value.copy(
+            turnstilePending = TurnstileRequest(
+                siteKey = siteKey,
+                action = action,
+                deviceId = deviceId,
+                originUrl = originUrl
+            )
+        )
+        return try {
+            deferred.await()
+        } finally {
+            if (turnstileDeferred === deferred) {
+                turnstileDeferred = null
+            }
+            _uiState.value = _uiState.value.copy(turnstilePending = null)
+        }
+    }
+
+    fun submitTurnstileToken(token: String) {
+        _uiState.value = _uiState.value.copy(turnstilePending = null)
+        turnstileDeferred?.complete(token)
+    }
+
+    fun cancelTurnstile() {
+        _uiState.value = _uiState.value.copy(turnstilePending = null)
+        turnstileDeferred?.complete(null)
     }
 
     private fun resolveNextEpisode(
@@ -164,21 +220,18 @@ class PlayerViewModel(
                 val currentEpNum = episodeNumber
                 var seasonEpisodes: List<EpisodeItem> = emptyList()
 
-                // If season number was passed or we can use defaultSeason
                 if (currentSeasonNum != null) {
-                    if (series.defaultSeason?.seasonNumber == currentSeasonNum && !series.defaultSeason.episodes.isNullOrEmpty()) {
+                    if (series.defaultSeason?.seasonNumber == currentSeasonNum && series.defaultSeason.episodes.isNotEmpty()) {
                         seasonEpisodes = series.defaultSeason.episodes
                     } else {
                         val epDetail = repository.getEpisodeDetail(seriesSlug, currentSeasonNum, currentEpNum ?: 1)
                         seasonEpisodes = epDetail?.season?.episodes ?: emptyList()
                     }
                 } else {
-                    // Try defaultSeason first
                     if (series.defaultSeason?.episodes?.any { it.id == currentEpisodeId } == true) {
                         currentSeasonNum = series.defaultSeason.seasonNumber
                         seasonEpisodes = series.defaultSeason.episodes
                     } else {
-                        // Scan seasons to find which season contains this episode ID
                         for (s in allSeasons) {
                             val epDetail = repository.getEpisodeDetail(seriesSlug, s.seasonNumber, 1)
                             val eps = epDetail?.season?.episodes ?: emptyList()
@@ -198,7 +251,6 @@ class PlayerViewModel(
                 }
 
                 if (currentIndex != -1 && currentIndex + 1 < seasonEpisodes.size) {
-                    // Next episode is in the same season!
                     val nextEp = seasonEpisodes[currentIndex + 1]
                     _uiState.value = _uiState.value.copy(
                         nextEpisode = NextEpisodeInfo(
@@ -211,7 +263,6 @@ class PlayerViewModel(
                         )
                     )
                 } else if (currentSeasonNum != null) {
-                    // Check if there is a next season
                     val currentSeasonIndex = allSeasons.indexOfFirst { it.seasonNumber == currentSeasonNum }
                     val nextSeason = if (currentSeasonIndex != -1 && currentSeasonIndex + 1 < allSeasons.size) {
                         allSeasons[currentSeasonIndex + 1]
@@ -220,7 +271,6 @@ class PlayerViewModel(
                     }
 
                     if (nextSeason != null) {
-                        // Load episode 1 of next season
                         val nextSeasonDetail = repository.getEpisodeDetail(seriesSlug, nextSeason.seasonNumber, 1)
                         val nextEp = nextSeasonDetail?.episode
                             ?: nextSeasonDetail?.season?.episodes?.firstOrNull()
@@ -239,12 +289,11 @@ class PlayerViewModel(
                             _uiState.value = _uiState.value.copy(nextEpisode = null)
                         }
                     } else {
-                        // Final episode of final season: stop completely
                         _uiState.value = _uiState.value.copy(nextEpisode = null)
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.w("PlayerViewModel", "Failed to resolve next episode: ${e.message}")
+                Log.w("PlayerViewModel", "Failed to resolve next episode: ${e.message}")
             }
         }
     }
@@ -346,5 +395,10 @@ class PlayerViewModel(
         if (currentContentId.isNotBlank() && durationMs > 0) {
             historyStore.updateProgress(currentContentId, currentPosMs, durationMs)
         }
+    }
+
+    override fun onCleared() {
+        turnstileDeferred?.cancel()
+        super.onCleared()
     }
 }

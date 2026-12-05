@@ -1,9 +1,10 @@
 <resources>
-    <string name="app_name">Pixel TV v5.0.2</string>
+    <string name="app_name">CinePixel</string>
     <string name="home">Home</string>
     <string name="movies">Movies</string>
     <string name="series">TV Series</string>
     <string name="search">Search</string>
+    <string name="account">Account</string>
     <string name="continue_watching">Continue Watching</string>
     <string name="continue_watching_subtitle">Titles you haven\'t finished watching</string>
     <string name="continue_watching_count">Titles you haven\'t finished watching (%d)</string>
@@ -43,12 +44,14 @@
     <string name="remaining_minutes">%d min left</string>
     <string name="clear_all">Clear All</string>
     <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
     <string name="no_history_title">No Watch History</string>
     <string name="no_history_desc">Movies and TV shows you start watching will automatically appear here.</string>
     <string name="explore_home">Explore Home</string>
     <string name="search_placeholder">Type a movie, TV show title, or topic...</string>
     <string name="popular_searches">Popular Searches:</string>
     <string name="search_hint">Use your TV remote or select a popular search above to find content.</string>
+    <string name="mobile_search_hint">Search for movies, TV series, or pick a popular topic above.</string>
     <string name="no_results_for">No results found for \"%s\"</string>
     <string name="loading_secure_stream">Loading secure stream...</string>
     <string name="starting_in_seconds">Starting in %d seconds</string>
@@ -69,21 +72,28 @@
     <string name="subtitle_on">Subtitle ON</string>
     <string name="subtitle_off">Subtitle OFF</string>
     <string name="settings">Settings</string>
-    <string name="settings_desc">Configure Backend API and Third-Party Subtitles directly from your TV remote.</string>
-    <string name="backend_api_header">Backend API Server</string>
-    <string name="active_backend_url">Active URL: %s</string>
-    <string name="test_backend_connection">Test Backend Connection</string>
+    <string name="settings_desc">Configure DNS-over-HTTPS, IDLIX Mirror Domain, and SubDL subtitles.</string>
+    <string name="backend_api_header">IDLIX Mirror Domain</string>
+    <string name="mirror_domain_desc">Leave default unless the IDLIX mirror domain changes before automatic redirect updates.</string>
+    <string name="active_backend_url">Active Mirror: %s</string>
+    <string name="test_backend_connection">Test Connection</string>
     <string name="testing">Testing...</string>
-    <string name="reset_default_url">Reset Default URL</string>
+    <string name="reset_default_url">Reset Default Mirror</string>
+    <string name="dns_header">DNS-over-HTTPS (DoH)</string>
+    <string name="dns_desc">Helps bypass ISP DNS blocking so catalog and streams load smoothly.</string>
+    <string name="dns_cloudflare">Cloudflare</string>
+    <string name="dns_adguard">AdGuard</string>
+    <string name="dns_google">Google</string>
+    <string name="dns_system">System</string>
     <string name="subdl_api_header">SubDL API Key (Third-Party Subtitle)</string>
-    <string name="subdl_api_desc">This key is used to search and download subtitles automatically from SubDL.com when default subtitles are unavailable.</string>
+    <string name="subdl_api_desc">Used to search and download subtitles automatically from SubDL.com when built-in subtitles are unavailable.</string>
     <string name="test_subdl_key">Test SubDL Key</string>
     <string name="reset_default_key">Reset Default Key</string>
-    <string name="save_all_settings">Save All Settings</string>
-    <string name="settings_saved_success">All settings saved and applied successfully!</string>
-    <string name="backend_testing">Testing connection to backend...</string>
-    <string name="backend_connected">Backend connected! (HTTP %1$d, %2$dms)</string>
-    <string name="backend_failed_http">Backend responded HTTP %d</string>
+    <string name="save_all_settings">Save Settings</string>
+    <string name="settings_saved_success">Settings saved and applied!</string>
+    <string name="backend_testing">Testing connection to mirror...</string>
+    <string name="backend_connected">Mirror connected! (HTTP %1$d, %2$dms)</string>
+    <string name="backend_failed_http">Mirror responded HTTP %d</string>
     <string name="backend_failed_error">Connection failed: %s</string>
     <string name="subdl_testing">Testing SubDL API key...</string>
     <string name="subdl_valid">SubDL API Key is valid and active!</string>
@@ -103,4 +113,28 @@
     <string name="aspect_fit">Fit</string>
     <string name="aspect_zoom">Zoom</string>
     <string name="aspect_stretch">Stretch</string>
+
+    <!-- Account & Turnstile (v5.0.4) -->
+    <string name="account_idlix_title">IDLIX Account</string>
+    <string name="account_idlix_subtitle">Sign in with your free IDLIX account to play movies and series smoothly. Credentials are stored locally only.</string>
+    <string name="email_or_username">Email or Username</string>
+    <string name="password">Password</string>
+    <string name="sign_in">Sign In</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="refresh_session">Refresh Session</string>
+    <string name="signed_in_badge">Session Active</string>
+    <string name="not_signed_in_badge">Not Signed In</string>
+    <string name="device_limit_title">Device Limit Reached</string>
+    <string name="device_limit_desc">Your account is already signed in on %1$d of %2$d devices. Replace existing session to sign in here?</string>
+    <string name="replace_and_sign_in">Replace &amp; Sign In</string>
+    <string name="turnstile_title">Security Verification</string>
+    <string name="turnstile_desc">Complete the Cloudflare verification below to continue playing the stream.</string>
+    <string name="turnstile_error_code">Verification error (%s). Please retry.</string>
+
+    <!-- Mobile Player Extras -->
+    <string name="lock_screen">Lock</string>
+    <string name="unlock_screen">Unlock</string>
+    <string name="screen_locked">Screen locked</string>
+    <string name="tap_to_unlock">Tap unlock button</string>
+    <string name="rotate_screen">Rotate</string>
 </resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- OLED dark background -->
+    <path
+        android:fillColor="#0B0B0F"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Subtle crimson accent bar at bottom -->
+    <path
+        android:fillColor="#E50914"
+        android:pathData="M0,174h320v6h-320z" />
+    <!-- Left Cinema Play Emblem -->
+    <path
+        android:fillColor="#E50914"
+        android:pathData="M62,48 L114,48 A10,10 0 0,1 124,58 L124,110 A10,10 0 0,1 114,120 L62,120 A10,10 0 0,1 52,110 L52,58 A10,10 0 0,1 62,48 Z" />
+    <path
+        android:fillColor="#0B0B0F"
+        android:pathData="M66,57 L110,57 A5,5 0 0,1 115,62 L115,106 A5,5 0 0,1 110,111 L66,111 A5,5 0 0,1 61,106 L61,62 A5,5 0 0,1 66,57 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M79,68 L104,84 L79,100 Z" />
+    <!-- Stylized Pixel Bars representing CinePixel brand -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M144,68 h44 v8 h-36 v16 h36 v8 h-44 z M196,68 h8 v32 h-8 z M212,68 h36 v8 h-28 v6 h24 v8 h-24 v10 h-8 z" />
+    <path
+        android:fillColor="#E50914"
+        android:pathData="M144,108 h104 v5 h-104 z M256,68 h10 v10 h-10 z M256,84 h10 v16 h-10 z" />
+</vector>

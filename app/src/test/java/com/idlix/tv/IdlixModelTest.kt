@@ -1,15 +1,18 @@
 package com.idlix.tv
 
 import com.idlix.tv.data.api.ApiClient
+import com.idlix.tv.data.model.ApiErrorResponse
+import com.idlix.tv.data.model.ClaimRequest
 import com.idlix.tv.data.model.ClaimResponse
 import com.idlix.tv.data.model.MovieListResponse
 import com.idlix.tv.data.model.PlayInfoResponse
 import com.idlix.tv.data.model.RedeemResponse
 import com.idlix.tv.data.model.SearchResponse
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
+import com.idlix.tv.data.repository.IdlixRepository
+import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IdlixModelTest {
@@ -95,26 +98,6 @@ class IdlixModelTest {
     }
 
     @Test
-    fun testRealLiveSearchApi() = kotlinx.coroutines.runBlocking {
-        if (System.getenv("RUN_LIVE_TESTS") != "true") {
-            println("Skipping live search test (set RUN_LIVE_TESTS=true to run against live backend)")
-            return@runBlocking
-        }
-        try {
-            val repo = com.idlix.tv.data.repository.IdlixRepository()
-            val results = repo.search("Reacher")
-            println("Live Search 'Reacher' returned ${results.size} items")
-            if (results.isNotEmpty()) {
-                val first = results[0]
-                println("First item: ${first.title} (${first.contentType}) - ${first.slug}")
-                org.junit.Assert.assertTrue(first.title.isNotBlank())
-            }
-        } catch (e: Exception) {
-            println("Live search test note: ${e.message}")
-        }
-    }
-
-    @Test
     fun testPlayInfoAndClaimDeserialization() {
         val playInfoJson = """
         {
@@ -124,37 +107,47 @@ class IdlixModelTest {
           "unlockAt": 1792580295608,
           "viewerTier": "guest",
           "maxHeight": 720,
-          "preroll": {"ad": {"name": "GamblingAd"}}
+          "preroll": {"countdownSec": 15},
+          "verification": {"siteKey": "0x4AAAAAAA_test", "action": "play"}
         }
         """.trimIndent()
 
         val playInfo = ApiClient.json.decodeFromString<PlayInfoResponse>(playInfoJson)
         assertEquals("sample_gate_jwt", playInfo.gateToken)
         assertEquals(1792580295608L, playInfo.unlockAt)
+        assertEquals(15, playInfo.preroll?.countdownSec)
+        assertEquals("0x4AAAAAAA_test", playInfo.verification?.siteKey)
+        assertEquals("play", playInfo.verification?.action)
+
+        val claimReqJson = ApiClient.json.encodeToString(
+            ClaimRequest(gateToken = "sample_gate_jwt", verificationToken = "cf_token_123")
+        )
+        assertTrue(claimReqJson.contains("cf_token_123"))
 
         val claimJson = """
         {
           "kind": "pentos",
           "claim": "sample_claim_jwt",
           "claimExpiresAt": 1792585991,
-          "redeemUrl": "https://e2e.majorplay.net/api/play",
+          "redeemUrl": "/watch/session/redeem",
           "videoId": "vkkj-VpTuVxK",
           "title": "Selfless (2015)",
           "durationSec": 7015,
           "viewerTier": "guest",
           "maxHeight": 720,
-          "qualityLadder": [720]
+          "qualityLadder": [720],
+          "remainingMs": 0
         }
         """.trimIndent()
 
         val claim = ApiClient.json.decodeFromString<ClaimResponse>(claimJson)
         assertEquals("vkkj-VpTuVxK", claim.videoId)
-        assertEquals("https://e2e.majorplay.net/api/play", claim.redeemUrl)
+        assertEquals("/watch/session/redeem", claim.redeemUrl)
 
         val redeemJson = """
         {
           "code": "ok",
-          "url": "https://e2e.majorplay.net/v/z4/vkkj/config-310070.json",
+          "url": "https://e2e.majorplay.net/v/z4/vkkj/master.m3u8?t=abc",
           "expiresAt": 1792583896,
           "subtitles": [
             {
@@ -171,6 +164,30 @@ class IdlixModelTest {
         assertEquals(1, redeem.subtitles.size)
         assertEquals("id", redeem.subtitles[0].lang)
         assertEquals("https://e2e.majorplay.net/v/z4/sub.vtt", redeem.subtitles[0].path)
+    }
+
+    @Test
+    fun testApiErrorResponseAndRedeemUrlNormalization() {
+        val errJson = """
+        {
+          "error": "Device limit reached",
+          "code": "AUTH_DEVICE_LIMIT_REACHED",
+          "limit": 2,
+          "currentCount": 2
+        }
+        """.trimIndent()
+
+        val err = ApiClient.json.decodeFromString<ApiErrorResponse>(errJson)
+        assertEquals("AUTH_DEVICE_LIMIT_REACHED", err.code)
+        assertEquals(2, err.limit)
+        assertEquals(2, err.currentCount)
+
+        val normalized = IdlixRepository.buildRedeemUrls(
+            rawRedeemUrl = "https://z3.idlixku.com/watch/session/redeem",
+            baseUrl = "https://z3.idlixku.com"
+        )
+        assertEquals("https://z3.idlixku.com/api/watch/session/redeem", normalized.first())
+        assertTrue(normalized.contains("https://e2e.majorplay.net/api/play"))
     }
 
     @Test
@@ -200,36 +217,12 @@ class IdlixModelTest {
     }
 
     @Test
-    fun testRealResolveStreamPlayback() = kotlinx.coroutines.runBlocking {
+    fun testRealLiveSearchApi() = kotlinx.coroutines.runBlocking {
         if (System.getenv("RUN_LIVE_TESTS") != "true") {
-            println("Skipping live stream resolution test (set RUN_LIVE_TESTS=true to run against live backend)")
             return@runBlocking
         }
-        try {
-            val repo = com.idlix.tv.data.repository.IdlixRepository()
-            val movieId = "859b0000-7e53-4bfc-9dc5-a45d8940adbd"
-            println("Resolving stream for Hope ($movieId)...")
-            var lastCountdown = -1
-            val res = repo.resolveStream(
-                contentType = "movie",
-                contentId = movieId,
-                contentTitle = "Hope",
-                onCountdown = { sec ->
-                    if (sec != lastCountdown) {
-                        println("Countdown: ${sec}s")
-                        lastCountdown = sec
-                    }
-                }
-            )
-
-            if (res.isSuccess) {
-                val playback = res.getOrNull()
-                assertNotNull(playback)
-                println("SUCCESS! HLS Master Playlist: ${playback?.hlsMasterUrl}")
-                org.junit.Assert.assertTrue(playback!!.hlsMasterUrl.startsWith("http"))
-            }
-        } catch (e: Exception) {
-            println("Skipping live playback test (backend not reachable in unit test env: ${e.message})")
-        }
+        val repo = IdlixRepository()
+        val results = repo.search("Reacher")
+        assertNotNull(results)
     }
 }

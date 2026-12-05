@@ -1,16 +1,46 @@
 package com.idlix.tv.ui.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.idlix.tv.R
 import com.idlix.tv.ui.components.NavItem
 import com.idlix.tv.ui.components.TvNavDrawer
+import com.idlix.tv.ui.mobile.MobileAccountScreen
+import com.idlix.tv.ui.mobile.MobileDetailScreen
+import com.idlix.tv.ui.mobile.MobileHomeScreen
+import com.idlix.tv.ui.mobile.MobileMoviesScreen
+import com.idlix.tv.ui.mobile.MobileSearchScreen
+import com.idlix.tv.ui.mobile.MobileSeriesScreen
+import com.idlix.tv.ui.screens.account.TvAccountScreen
 import com.idlix.tv.ui.screens.detail.DetailScreen
 import com.idlix.tv.ui.screens.history.ContinueWatchingScreen
 import com.idlix.tv.ui.screens.home.HomeScreen
@@ -19,66 +49,69 @@ import com.idlix.tv.ui.screens.player.PlayerScreen
 import com.idlix.tv.ui.screens.search.SearchScreen
 import com.idlix.tv.ui.screens.series.SeriesScreen
 import com.idlix.tv.ui.screens.settings.SettingsScreen
+import com.idlix.tv.ui.theme.CinemaBg
+import com.idlix.tv.ui.theme.CinemaCrimson
+import com.idlix.tv.ui.theme.CinemaCrimsonSoft
+import com.idlix.tv.ui.theme.CinemaSurface
+import com.idlix.tv.ui.theme.CinemaTextMuted
+import com.idlix.tv.ui.theme.CinemaTextPrimary
+import com.idlix.tv.ui.util.LocalIsTv
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+
+private data class MobileBottomTab(
+    val route: String,
+    val labelRes: Int,
+    val icon: ImageVector
+)
+
+private val MOBILE_TABS = listOf(
+    MobileBottomTab(Screen.Home.route, R.string.home, Icons.Default.Home),
+    MobileBottomTab(Screen.Movies.route, R.string.movies, Icons.Default.Movie),
+    MobileBottomTab(Screen.Series.route, R.string.series, Icons.Default.Tv),
+    MobileBottomTab(Screen.Search.route, R.string.search, Icons.Default.Search),
+    MobileBottomTab(Screen.Account.route, R.string.account, Icons.Default.Person)
+)
 
 @Composable
 fun AppNavigation(
     modifier: Modifier = Modifier
 ) {
+    val isTv = LocalIsTv.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Screen.Home.route
-
-    val selectedNavItem = when {
-        currentRoute.startsWith("search") -> NavItem.SEARCH
-        currentRoute.startsWith("continue_watching") -> NavItem.CONTINUE_WATCHING
-        currentRoute.startsWith("movies") -> NavItem.MOVIES
-        currentRoute.startsWith("series") -> NavItem.SERIES
-        else -> NavItem.HOME
-    }
-
     val isFullScreenRoute = currentRoute.startsWith("player") || currentRoute.startsWith("detail")
 
-    if (isFullScreenRoute) {
-        // Render without side drawer
-        NavHost(
-            navController = navController,
-            startDestination = Screen.Home.route,
-            modifier = modifier
-        ) {
-            setupNavRoutes(navController)
+    if (isTv) {
+        val selectedNavItem = when {
+            currentRoute.startsWith("search") -> NavItem.SEARCH
+            currentRoute.startsWith("continue_watching") -> NavItem.CONTINUE_WATCHING
+            currentRoute.startsWith("movies") -> NavItem.MOVIES
+            currentRoute.startsWith("series") -> NavItem.SERIES
+            currentRoute.startsWith("account") -> NavItem.ACCOUNT
+            else -> NavItem.HOME
         }
-    } else {
-        // Render inside Collapsible TvNavDrawer
+
         TvNavDrawer(
             selectedItem = selectedNavItem,
+            showDrawer = !isFullScreenRoute,
             onItemSelected = { item ->
-                when (item) {
-                    NavItem.HOME -> navController.navigate(Screen.Home.route) {
-                        popUpTo(Screen.Home.route) { inclusive = true }
-                        launchSingleTop = true
+                val targetRoute = when (item) {
+                    NavItem.HOME -> Screen.Home.route
+                    NavItem.SEARCH -> Screen.Search.route
+                    NavItem.CONTINUE_WATCHING -> Screen.ContinueWatching.route
+                    NavItem.MOVIES -> Screen.Movies.route
+                    NavItem.SERIES -> Screen.Series.route
+                    NavItem.ACCOUNT -> Screen.Account.route
+                }
+                navController.navigate(targetRoute) {
+                    popUpTo(Screen.Home.route) {
+                        inclusive = (targetRoute == Screen.Home.route)
+                        saveState = (targetRoute != Screen.Home.route)
                     }
-                    NavItem.SEARCH -> navController.navigate(Screen.Search.route) {
-                        popUpTo(Screen.Home.route)
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                    NavItem.CONTINUE_WATCHING -> navController.navigate(Screen.ContinueWatching.route) {
-                        popUpTo(Screen.Home.route)
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                    NavItem.MOVIES -> navController.navigate(Screen.Movies.route) {
-                        popUpTo(Screen.Home.route)
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                    NavItem.SERIES -> navController.navigate(Screen.Series.route) {
-                        popUpTo(Screen.Home.route)
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                    launchSingleTop = true
+                    restoreState = (targetRoute != Screen.Home.route)
                 }
             },
             onOpenSettings = {
@@ -92,24 +125,100 @@ fun AppNavigation(
                 navController = navController,
                 startDestination = Screen.Home.route
             ) {
-                setupNavRoutes(navController)
+                setupNavRoutes(navController = navController, isTv = true)
+            }
+        }
+    } else {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = CinemaBg,
+            bottomBar = {
+                if (!isFullScreenRoute) {
+                    NavigationBar(
+                        containerColor = CinemaSurface,
+                        tonalElevation = 0.dp
+                    ) {
+                        MOBILE_TABS.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(Screen.Home.route) {
+                                            inclusive = (tab.route == Screen.Home.route)
+                                            saveState = (tab.route != Screen.Home.route)
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = (tab.route != Screen.Home.route)
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = stringResource(tab.labelRes)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(tab.labelRes),
+                                        fontSize = 10.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = CinemaCrimson,
+                                    selectedTextColor = CinemaTextPrimary,
+                                    indicatorColor = CinemaCrimsonSoft,
+                                    unselectedIconColor = CinemaTextMuted,
+                                    unselectedTextColor = CinemaTextMuted
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = if (isFullScreenRoute) 0.dp else innerPadding.calculateBottomPadding())
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = Screen.Home.route
+                ) {
+                    setupNavRoutes(navController = navController, isTv = false)
+                }
             }
         }
     }
 }
 
-private fun androidx.navigation.NavGraphBuilder.setupNavRoutes(
-    navController: androidx.navigation.NavHostController
+private fun NavGraphBuilder.setupNavRoutes(
+    navController: NavHostController,
+    isTv: Boolean
 ) {
     composable(Screen.Home.route) {
-        HomeScreen(
-            onNavigateToDetail = { type, slug ->
-                navController.navigate(Screen.Detail.createRoute(type, slug))
-            },
-            onNavigateToPlayer = { type, id, title, poster, backdrop, slug ->
-                navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slug))
-            }
-        )
+        if (isTv) {
+            HomeScreen(
+                onNavigateToDetail = { type, slug ->
+                    navController.navigate(Screen.Detail.createRoute(type, slug))
+                },
+                onNavigateToPlayer = { type, id, title, poster, backdrop, slug ->
+                    navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slug))
+                }
+            )
+        } else {
+            MobileHomeScreen(
+                onNavigateToDetail = { type, slug ->
+                    navController.navigate(Screen.Detail.createRoute(type, slug))
+                },
+                onNavigateToPlayer = { type, id, title, poster, backdrop, slug ->
+                    navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slug))
+                }
+            )
+        }
     }
 
     composable(Screen.ContinueWatching.route) {
@@ -126,33 +235,69 @@ private fun androidx.navigation.NavGraphBuilder.setupNavRoutes(
     }
 
     composable(Screen.Movies.route) {
-        MoviesScreen(
-            onNavigateToDetail = { type, slug ->
-                navController.navigate(Screen.Detail.createRoute(type, slug))
-            },
-            onNavigateToPlayer = { type, id, title, poster, backdrop, slug ->
-                navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slug))
-            }
-        )
+        if (isTv) {
+            MoviesScreen(
+                onNavigateToDetail = { type, slug ->
+                    navController.navigate(Screen.Detail.createRoute(type, slug))
+                },
+                onNavigateToPlayer = { type, id, title, poster, backdrop, slug ->
+                    navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slug))
+                }
+            )
+        } else {
+            MobileMoviesScreen(
+                onNavigateToDetail = { type, slug ->
+                    navController.navigate(Screen.Detail.createRoute(type, slug))
+                }
+            )
+        }
     }
 
     composable(Screen.Series.route) {
-        SeriesScreen(
-            onNavigateToDetail = { type, slug ->
-                navController.navigate(Screen.Detail.createRoute(type, slug))
-            },
-            onNavigateToPlayer = { type, id, title, poster, backdrop, slug ->
-                navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slug))
-            }
-        )
+        if (isTv) {
+            SeriesScreen(
+                onNavigateToDetail = { type, slug ->
+                    navController.navigate(Screen.Detail.createRoute(type, slug))
+                },
+                onNavigateToPlayer = { type, id, title, poster, backdrop, slug ->
+                    navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slug))
+                }
+            )
+        } else {
+            MobileSeriesScreen(
+                onNavigateToDetail = { type, slug ->
+                    navController.navigate(Screen.Detail.createRoute(type, slug))
+                }
+            )
+        }
     }
 
     composable(Screen.Search.route) {
-        SearchScreen(
-            onNavigateToDetail = { type, slug ->
-                navController.navigate(Screen.Detail.createRoute(type, slug))
-            }
-        )
+        if (isTv) {
+            SearchScreen(
+                onNavigateToDetail = { type, slug ->
+                    navController.navigate(Screen.Detail.createRoute(type, slug))
+                }
+            )
+        } else {
+            MobileSearchScreen(
+                onNavigateToDetail = { type, slug ->
+                    navController.navigate(Screen.Detail.createRoute(type, slug))
+                }
+            )
+        }
+    }
+
+    composable(Screen.Account.route) {
+        if (isTv) {
+            TvAccountScreen()
+        } else {
+            MobileAccountScreen(
+                onNavigateToPlayer = { type, id, title, poster, backdrop, slug, season, episode ->
+                    navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slug, season, episode))
+                }
+            )
+        }
     }
 
     composable(Screen.Settings.route) {
@@ -169,13 +314,24 @@ private fun androidx.navigation.NavGraphBuilder.setupNavRoutes(
         val contentType = backStackEntry.arguments?.getString("contentType") ?: "movie"
         val slug = backStackEntry.arguments?.getString("slug") ?: ""
 
-        DetailScreen(
-            contentType = contentType,
-            slug = slug,
-            onNavigateToPlayer = { type, id, title, poster, backdrop, slugParam, season, episode ->
-                navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slugParam, season, episode))
-            }
-        )
+        if (isTv) {
+            DetailScreen(
+                contentType = contentType,
+                slug = slug,
+                onNavigateToPlayer = { type, id, title, poster, backdrop, slugParam, season, episode ->
+                    navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slugParam, season, episode))
+                }
+            )
+        } else {
+            MobileDetailScreen(
+                contentType = contentType,
+                slug = slug,
+                onBack = { navController.popBackStack() },
+                onNavigateToPlayer = { type, id, title, poster, backdrop, slugParam, season, episode ->
+                    navController.navigate(Screen.Player.createRoute(type, id, title, poster, backdrop, slugParam, season, episode))
+                }
+            )
+        }
     }
 
     composable(
@@ -214,29 +370,25 @@ private fun androidx.navigation.NavGraphBuilder.setupNavRoutes(
         val contentType = backStackEntry.arguments?.getString("contentType") ?: "movie"
         val contentId = backStackEntry.arguments?.getString("contentId") ?: ""
         val rawTitle = backStackEntry.arguments?.getString("title") ?: ""
-        val title = try {
+        val title = runCatching {
             URLDecoder.decode(rawTitle, StandardCharsets.UTF_8.toString())
-        } catch (e: Exception) {
-            rawTitle
-        }
+        }.getOrDefault(rawTitle)
+
         val rawPoster = backStackEntry.arguments?.getString("poster") ?: ""
-        val poster = try {
-            URLDecoder.decode(rawPoster, StandardCharsets.UTF_8.toString()).takeIf { it.isNotBlank() }
-        } catch (e: Exception) {
-            rawPoster.takeIf { it.isNotBlank() }
-        }
+        val poster = runCatching {
+            URLDecoder.decode(rawPoster, StandardCharsets.UTF_8.toString())
+        }.getOrDefault(rawPoster).takeIf { it.isNotBlank() }
+
         val rawBackdrop = backStackEntry.arguments?.getString("backdrop") ?: ""
-        val backdrop = try {
-            URLDecoder.decode(rawBackdrop, StandardCharsets.UTF_8.toString()).takeIf { it.isNotBlank() }
-        } catch (e: Exception) {
-            rawBackdrop.takeIf { it.isNotBlank() }
-        }
+        val backdrop = runCatching {
+            URLDecoder.decode(rawBackdrop, StandardCharsets.UTF_8.toString())
+        }.getOrDefault(rawBackdrop).takeIf { it.isNotBlank() }
+
         val rawSlug = backStackEntry.arguments?.getString("slug") ?: ""
-        val slug = try {
-            URLDecoder.decode(rawSlug, StandardCharsets.UTF_8.toString()).takeIf { it.isNotBlank() }
-        } catch (e: Exception) {
-            rawSlug.takeIf { it.isNotBlank() }
-        }
+        val slug = runCatching {
+            URLDecoder.decode(rawSlug, StandardCharsets.UTF_8.toString())
+        }.getOrDefault(rawSlug).takeIf { it.isNotBlank() }
+
         val season = backStackEntry.arguments?.getString("season")?.toIntOrNull()
         val episode = backStackEntry.arguments?.getString("episode")?.toIntOrNull()
 

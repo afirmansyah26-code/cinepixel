@@ -2,11 +2,14 @@ package com.idlix.tv.ui.screens.player
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +30,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -53,6 +55,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -63,18 +66,23 @@ import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.text.TextRenderer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Button as TvButton
+import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.idlix.tv.R
+import com.idlix.tv.data.api.IdlixSource
+import com.idlix.tv.data.model.SubtitleTrack
+import com.idlix.tv.ui.components.TurnstileVerificationDialog
 import com.idlix.tv.ui.components.TvLoadingSpinner
+import com.idlix.tv.ui.mobile.MobilePlayerControls
+import com.idlix.tv.ui.mobile.MobileSubtitlePickerModal
 import com.idlix.tv.ui.theme.NetflixBlack
 import com.idlix.tv.ui.theme.NetflixLightGray
 import com.idlix.tv.ui.theme.NetflixRed
 import com.idlix.tv.ui.theme.NetflixWhite
+import com.idlix.tv.ui.util.LocalIsTv
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.ArrayList
 
 @OptIn(UnstableApi::class)
@@ -167,18 +175,44 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val isTv = LocalIsTv.current
+    val activity = context as? Activity
     val uiState by viewModel.uiState.collectAsState()
-    val scope = rememberCoroutineScope()
 
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     val playerViewRef = remember { mutableStateOf<PlayerView?>(null) }
+    var isLandscapeMode by remember { mutableStateOf(true) }
+    var isScreenLocked by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val window = (context as? Activity)?.window
+    // Immersive fullscreen + keep screen on + Mobile auto-landscape lifecycle
+    DisposableEffect(isTv) {
+        val window = activity?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+
+        if (!isTv) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+
+        onDispose {
+            if (!isTv) {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
+    }
+
+    LaunchedEffect(isLandscapeMode, isTv) {
+        if (!isTv) {
+            activity?.requestedOrientation = if (isLandscapeMode) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
     }
 
     var showControls by remember { mutableStateOf(true) }
@@ -197,6 +231,16 @@ fun PlayerScreen(
 
     var activePlayer: ExoPlayer? by remember { mutableStateOf(null) }
 
+    BackHandler(enabled = !isTv) {
+        when {
+            uiState.turnstilePending != null -> viewModel.cancelTurnstile()
+            uiState.isSubtitlePickerVisible -> viewModel.closeSubtitlePicker()
+            isScreenLocked -> { /* Ignore accidental back while locked */ }
+            isNextPromptVisible -> viewModel.dismissNextEpisode()
+            else -> onBack()
+        }
+    }
+
     LaunchedEffect(contentType, contentId) {
         viewModel.loadStream(
             contentType = contentType,
@@ -210,32 +254,29 @@ fun PlayerScreen(
         )
     }
 
-    LaunchedEffect(Unit) {
-        rootFocusRequester.requestFocus()
+    LaunchedEffect(isTv) {
+        if (isTv) {
+            runCatching { rootFocusRequester.requestFocus() }
+        }
     }
 
-    // Auto-hide controls after 6 seconds of inactivity, paused during modal or scrubbing
-    LaunchedEffect(showControls, uiState.isSubtitlePickerVisible, isScrubbing, userInteractionCount) {
-        if (uiState.isSubtitlePickerVisible || isScrubbing) {
-            // Keep controls open while user is selecting subtitles or scrubbing the seekbar
+    // Auto-hide controls after inactivity
+    LaunchedEffect(showControls, uiState.isSubtitlePickerVisible, isScrubbing, userInteractionCount, isScreenLocked) {
+        if (uiState.isSubtitlePickerVisible || isScrubbing || isScreenLocked) {
             return@LaunchedEffect
         }
         if (showControls) {
-            delay(6000)
+            delay(if (isTv) 6000L else 4500L)
             showControls = false
-        } else {
-            try {
-                rootFocusRequester.requestFocus()
-            } catch (e: Exception) {}
+        } else if (isTv) {
+            runCatching { rootFocusRequester.requestFocus() }
         }
     }
 
-    LaunchedEffect(showControls) {
-        if (showControls) {
+    LaunchedEffect(showControls, isTv) {
+        if (isTv && showControls) {
             delay(50)
-            try {
-                playButtonFocusRequester.requestFocus()
-            } catch (e: Exception) {}
+            runCatching { playButtonFocusRequester.requestFocus() }
         }
     }
 
@@ -243,80 +284,97 @@ fun PlayerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(NetflixBlack)
-            .focusRequester(rootFocusRequester)
-            .focusable()
-            .onKeyEvent { keyEvent ->
-                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                    when (keyEvent.nativeKeyEvent.keyCode) {
-                        KeyEvent.KEYCODE_BACK -> {
-                            if (uiState.isSubtitlePickerVisible) {
-                                viewModel.closeSubtitlePicker()
-                                true
-                            } else if (isNextPromptVisible) {
-                                viewModel.dismissNextEpisode()
-                                true
-                            } else if (isScrubbing) {
-                                isScrubbing = false
-                                playButtonFocusRequester.requestFocus()
-                                true
-                            } else if (showControls) {
-                                showControls = false
-                                true
-                            } else {
-                                onBack()
-                                true
-                            }
-                        }
-                        KeyEvent.KEYCODE_DPAD_CENTER,
-                        KeyEvent.KEYCODE_ENTER,
-                        KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            if (!showControls) {
-                                showControls = true
-                                true
-                            } else false
-                        }
-                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                        KeyEvent.KEYCODE_MEDIA_PLAY,
-                        KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                            activePlayer?.let { p ->
-                                if (p.isPlaying) p.pause() else p.play()
-                            }
-                            showControls = true
-                            true
-                        }
-                        KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            if (!showControls) {
-                                activePlayer?.let { p ->
-                                    p.seekTo((p.currentPosition - 10000L).coerceAtLeast(0L))
+            .then(
+                if (isTv) {
+                    Modifier
+                        .focusRequester(rootFocusRequester)
+                        .focusable()
+                        .onKeyEvent { keyEvent ->
+                            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                                when (keyEvent.nativeKeyEvent.keyCode) {
+                                    KeyEvent.KEYCODE_BACK -> {
+                                        when {
+                                            uiState.turnstilePending != null -> {
+                                                viewModel.cancelTurnstile()
+                                                true
+                                            }
+                                            uiState.isSubtitlePickerVisible -> {
+                                                viewModel.closeSubtitlePicker()
+                                                true
+                                            }
+                                            isNextPromptVisible -> {
+                                                viewModel.dismissNextEpisode()
+                                                true
+                                            }
+                                            isScrubbing -> {
+                                                isScrubbing = false
+                                                runCatching { playButtonFocusRequester.requestFocus() }
+                                                true
+                                            }
+                                            showControls -> {
+                                                showControls = false
+                                                true
+                                            }
+                                            else -> {
+                                                onBack()
+                                                true
+                                            }
+                                        }
+                                    }
+                                    KeyEvent.KEYCODE_DPAD_CENTER,
+                                    KeyEvent.KEYCODE_ENTER,
+                                    KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                                        if (!showControls) {
+                                            showControls = true
+                                            true
+                                        } else false
+                                    }
+                                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                                    KeyEvent.KEYCODE_MEDIA_PLAY,
+                                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                                        activePlayer?.let { p ->
+                                            if (p.isPlaying) p.pause() else p.play()
+                                        }
+                                        showControls = true
+                                        true
+                                    }
+                                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                        if (!showControls) {
+                                            activePlayer?.let { p ->
+                                                p.seekTo((p.currentPosition - 10000L).coerceAtLeast(0L))
+                                            }
+                                            showControls = true
+                                            true
+                                        } else false
+                                    }
+                                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                        if (!showControls) {
+                                            activePlayer?.let { p ->
+                                                p.seekTo((p.currentPosition + 10000L).coerceAtMost(p.duration))
+                                            }
+                                            showControls = true
+                                            true
+                                        } else false
+                                    }
+                                    KeyEvent.KEYCODE_DPAD_UP,
+                                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                        if (!showControls) {
+                                            showControls = true
+                                            true
+                                        } else false
+                                    }
+                                    else -> false
                                 }
-                                showControls = true
-                                true
                             } else false
                         }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            if (!showControls) {
-                                activePlayer?.let { p ->
-                                    p.seekTo((p.currentPosition + 10000L).coerceAtMost(p.duration))
-                                }
-                                showControls = true
-                                true
-                            } else false
-                        }
-                        KeyEvent.KEYCODE_DPAD_UP,
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            if (!showControls) {
-                                showControls = true
-                                true
-                            } else false
-                        }
-                        else -> false
-                    }
-                } else false
-            }
+                } else Modifier
+            )
     ) {
         if (uiState.isLoading) {
             Column(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -356,28 +414,61 @@ fun PlayerScreen(
                     text = uiState.error ?: stringResource(R.string.failed_to_play),
                     color = NetflixWhite,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Button(
-                        onClick = { viewModel.loadStream(contentType, contentId, title) },
-                        colors = ButtonDefaults.colors(
-                            containerColor = NetflixRed,
-                            contentColor = NetflixWhite
-                        )
-                    ) {
-                        Text(text = stringResource(R.string.try_again))
-                    }
+                    if (isTv) {
+                        TvButton(
+                            onClick = {
+                                viewModel.loadStream(
+                                    contentType, contentId, title,
+                                    posterUrl, backdropUrl, slug, seasonNumber, episodeNumber
+                                )
+                            },
+                            colors = TvButtonDefaults.colors(
+                                containerColor = NetflixRed,
+                                contentColor = NetflixWhite
+                            )
+                        ) {
+                            Text(text = stringResource(R.string.try_again))
+                        }
 
-                    Button(
-                        onClick = onBack,
-                        colors = ButtonDefaults.colors(
-                            containerColor = NetflixLightGray.copy(alpha = 0.3f),
-                            contentColor = NetflixWhite
-                        )
-                    ) {
-                        Text(text = stringResource(R.string.back))
+                        TvButton(
+                            onClick = onBack,
+                            colors = TvButtonDefaults.colors(
+                                containerColor = NetflixLightGray.copy(alpha = 0.3f),
+                                contentColor = NetflixWhite
+                            )
+                        ) {
+                            Text(text = stringResource(R.string.back))
+                        }
+                    } else {
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                viewModel.loadStream(
+                                    contentType, contentId, title,
+                                    posterUrl, backdropUrl, slug, seasonNumber, episodeNumber
+                                )
+                            },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = NetflixRed,
+                                contentColor = NetflixWhite
+                            )
+                        ) {
+                            androidx.compose.material3.Text(
+                                text = stringResource(R.string.try_again),
+                                color = NetflixWhite
+                            )
+                        }
+
+                        androidx.compose.material3.OutlinedButton(onClick = onBack) {
+                            androidx.compose.material3.Text(
+                                text = stringResource(R.string.back),
+                                color = NetflixWhite
+                            )
+                        }
                     }
                 }
             }
@@ -385,11 +476,7 @@ fun PlayerScreen(
             val resolved = uiState.resolvedStream!!
 
             val tokenQuery = remember(resolved.hlsMasterUrl) {
-                try {
-                    Uri.parse(resolved.hlsMasterUrl).query.orEmpty()
-                } catch (_: Exception) {
-                    ""
-                }
+                runCatching { Uri.parse(resolved.hlsMasterUrl).query.orEmpty() }.getOrDefault("")
             }
 
             val httpDataSourceFactory = remember(tokenQuery) {
@@ -397,8 +484,8 @@ fun PlayerScreen(
                     .setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
                     .setDefaultRequestProperties(
                         mapOf(
-                            "Referer" to com.idlix.tv.data.api.IdlixSource.REFERER,
-                            "Origin" to com.idlix.tv.data.api.IdlixSource.ORIGIN
+                            "Referer" to IdlixSource.REFERER,
+                            "Origin" to IdlixSource.ORIGIN
                         )
                     )
                 QueryPreservingDataSourceFactory(baseHttp, tokenQuery)
@@ -406,7 +493,7 @@ fun PlayerScreen(
 
             fun buildMediaSource(
                 masterUrl: String,
-                sub: com.idlix.tv.data.model.SubtitleTrack?
+                sub: SubtitleTrack?
             ): androidx.media3.exoplayer.source.MediaSource {
                 val mediaItem = MediaItem.Builder()
                     .setUri(masterUrl)
@@ -458,44 +545,39 @@ fun PlayerScreen(
                     }
                 }
 
-                val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(
-                        15000,
-                        50000,
-                        2500,
-                        5000
-                    )
+                val loadControl = DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15000, 50000, 2500, 5000)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
 
                 ExoPlayer.Builder(context, renderersFactory)
                     .setLoadControl(loadControl)
                     .build().apply {
-                    val activeSub = resolved.subtitles.firstOrNull { it.lang == "id" }
-                        ?: resolved.subtitles.firstOrNull()
+                        val activeSub = resolved.subtitles.firstOrNull { it.lang.equals("id", ignoreCase = true) }
+                            ?: resolved.subtitles.firstOrNull()
 
-                    val finalMediaSource = buildMediaSource(resolved.hlsMasterUrl, activeSub)
-                    setMediaSource(finalMediaSource)
+                        val finalMediaSource = buildMediaSource(resolved.hlsMasterUrl, activeSub)
+                        setMediaSource(finalMediaSource)
 
-                    trackSelectionParameters = trackSelectionParameters.buildUpon()
-                        .setPreferredTextLanguage("id")
-                        .setSelectUndeterminedTextLanguage(true)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                        .build()
+                        trackSelectionParameters = trackSelectionParameters.buildUpon()
+                            .setPreferredTextLanguage("id")
+                            .setSelectUndeterminedTextLanguage(true)
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                            .build()
 
-                    prepare()
-                    if (uiState.initialPositionMs > 0) {
-                        seekTo(uiState.initialPositionMs)
+                        prepare()
+                        if (uiState.initialPositionMs > 0) {
+                            seekTo(uiState.initialPositionMs)
+                        }
+                        playWhenReady = true
                     }
-                    playWhenReady = true
-                }
             }
 
-            fun applySubtitleTrack(track: com.idlix.tv.data.model.SubtitleTrack?) {
-                val currentPos = exoPlayer.currentPosition
+            fun applySubtitleTrack(track: SubtitleTrack?) {
+                val pos = exoPlayer.currentPosition
                 val wasPlaying = exoPlayer.isPlaying
                 val newSource = buildMediaSource(resolved.hlsMasterUrl, track)
-                exoPlayer.setMediaSource(newSource, currentPos)
+                exoPlayer.setMediaSource(newSource, pos)
                 val selector = exoPlayer.trackSelectionParameters.buildUpon()
                 if (track != null) {
                     selector
@@ -511,20 +593,31 @@ fun PlayerScreen(
                 }
             }
 
+            fun cycleResizeMode() {
+                val nextMode = when (resizeMode) {
+                    AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
+                resizeMode = nextMode
+                playerViewRef.value?.let { applyPlayerResizeMode(it, nextMode) }
+                showControls = true
+                userInteractionCount++
+            }
+
             val initialResizeMode = resizeMode
 
             LaunchedEffect(exoPlayer) {
                 activePlayer = exoPlayer
             }
 
-            // Sync playback position & throttle save progress to avoid disk I/O lag
             LaunchedEffect(exoPlayer) {
                 var lastSavedPos = 0L
                 while (true) {
                     currentPos = exoPlayer.currentPosition
                     duration = exoPlayer.duration.coerceAtLeast(0L)
                     isPlaying = exoPlayer.isPlaying
-                    if (Math.abs(currentPos - lastSavedPos) >= 5000L && duration > 0) {
+                    if (kotlin.math.abs(currentPos - lastSavedPos) >= 5000L && duration > 0) {
                         viewModel.saveProgress(currentPos, duration)
                         lastSavedPos = currentPos
                     }
@@ -549,20 +642,19 @@ fun PlayerScreen(
                 exoPlayer.addListener(playerListener)
 
                 onDispose {
-                    try {
+                    runCatching {
                         exoPlayer.removeListener(playerListener)
                         val finalPos = exoPlayer.currentPosition
                         val finalDur = exoPlayer.duration
                         if (finalDur > 0) {
                             viewModel.saveProgress(finalPos, finalDur)
                         }
-                    } catch (_: Exception) {}
+                    }
                     activePlayer = null
                     exoPlayer.release()
                 }
             }
 
-            // Video Surface with high-visibility Netflix-style subtitles
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
@@ -576,7 +668,7 @@ fun PlayerScreen(
                         subtitleView?.apply {
                             setUserDefaultStyle()
                             setUserDefaultTextSize()
-                            setFractionalTextSize(0.053f) // Standard Netflix TV subtitle proportion
+                            setFractionalTextSize(0.053f)
                         }
                         applyPlayerResizeMode(this, initialResizeMode)
                     }
@@ -585,125 +677,182 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // D-Pad Player Controls
-            TvPlayerControls(
-                title = resolved.title,
-                isVisible = showControls && !uiState.isSubtitlePickerVisible,
-                isPlaying = isPlaying,
-                currentPosMs = currentPos,
-                durationMs = duration,
-                isSubtitleEnabled = uiState.isSubtitleEnabled,
-                selectedSubtitleLabel = uiState.selectedSubtitle?.label,
-                resizeMode = resizeMode,
-                onToggleResizeMode = {
-                    val nextMode = when (resizeMode) {
-                        AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            if (isTv) {
+                TvPlayerControls(
+                    title = resolved.title,
+                    isVisible = showControls && !uiState.isSubtitlePickerVisible,
+                    isPlaying = isPlaying,
+                    currentPosMs = currentPos,
+                    durationMs = duration,
+                    isSubtitleEnabled = uiState.isSubtitleEnabled,
+                    selectedSubtitleLabel = uiState.selectedSubtitle?.label,
+                    resizeMode = resizeMode,
+                    onToggleResizeMode = { cycleResizeMode() },
+                    playButtonModifier = Modifier.focusRequester(playButtonFocusRequester),
+                    onPlayPauseClick = {
+                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        showControls = true
+                        userInteractionCount++
+                    },
+                    onSeekBackward = {
+                        exoPlayer.seekTo((exoPlayer.currentPosition - 10000L).coerceAtLeast(0L))
+                        showControls = true
+                        userInteractionCount++
+                    },
+                    onSeekForward = {
+                        exoPlayer.seekTo((exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration))
+                        showControls = true
+                        userInteractionCount++
+                    },
+                    onSeekTo = { targetMs ->
+                        exoPlayer.seekTo(targetMs)
+                        showControls = true
+                        userInteractionCount++
+                    },
+                    onScrubbingChanged = { scrubbing -> isScrubbing = scrubbing },
+                    onUserInteraction = { userInteractionCount++ },
+                    onToggleSubtitle = {
+                        val willBeEnabled = !uiState.isSubtitleEnabled
+                        viewModel.toggleSubtitle()
+                        val trackSelector = exoPlayer.trackSelectionParameters.buildUpon()
+                        if (willBeEnabled) {
+                            trackSelector
+                                .setPreferredTextLanguage(uiState.selectedSubtitle?.lang ?: "id")
+                                .setSelectUndeterminedTextLanguage(true)
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        } else {
+                            trackSelector.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        }
+                        exoPlayer.trackSelectionParameters = trackSelector.build()
+                        showControls = true
+                        userInteractionCount++
+                    },
+                    onOpenSubtitlePicker = {
+                        viewModel.openSubtitlePicker()
+                        userInteractionCount++
                     }
-                    resizeMode = nextMode
-                    playerViewRef.value?.let { applyPlayerResizeMode(it, nextMode) }
-                    showControls = true
-                    userInteractionCount++
-                },
-                playButtonModifier = Modifier.focusRequester(playButtonFocusRequester),
-                onPlayPauseClick = {
-                    if (exoPlayer.isPlaying) {
-                        exoPlayer.pause()
-                    } else {
-                        exoPlayer.play()
-                    }
-                    showControls = true
-                    userInteractionCount++
-                },
-                onSeekBackward = {
-                    exoPlayer.seekTo((exoPlayer.currentPosition - 10000L).coerceAtLeast(0L))
-                    showControls = true
-                    userInteractionCount++
-                },
-                onSeekForward = {
-                    exoPlayer.seekTo((exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration))
-                    showControls = true
-                    userInteractionCount++
-                },
-                onSeekTo = { targetMs ->
-                    exoPlayer.seekTo(targetMs)
-                    showControls = true
-                    userInteractionCount++
-                },
-                onScrubbingChanged = { scrubbing ->
-                    isScrubbing = scrubbing
-                },
-                onUserInteraction = {
-                    userInteractionCount++
-                },
-                onToggleSubtitle = {
-                    val willBeEnabled = !uiState.isSubtitleEnabled
-                    viewModel.toggleSubtitle()
-                    val trackSelector = exoPlayer.trackSelectionParameters.buildUpon()
-                    if (willBeEnabled) {
-                        trackSelector
-                            .setPreferredTextLanguage(uiState.selectedSubtitle?.lang ?: "id")
-                            .setSelectUndeterminedTextLanguage(true)
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    } else {
-                        trackSelector.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                    }
-                    exoPlayer.trackSelectionParameters = trackSelector.build()
-                    showControls = true
-                    userInteractionCount++
-                },
-                onOpenSubtitlePicker = {
-                    viewModel.openSubtitlePicker()
-                    userInteractionCount++
-                }
-            )
+                )
 
-            // Subtitle Picker Modal (IDLIX & SubDL.com third party)
-            TvSubtitlePickerModal(
-                isVisible = uiState.isSubtitlePickerVisible,
-                availableSubtitles = resolved.subtitles,
-                selectedSubtitle = uiState.selectedSubtitle,
-                isSubtitleEnabled = uiState.isSubtitleEnabled,
-                subdlSubtitles = uiState.subdlSubtitles,
-                isSearchingSubdl = uiState.isSearchingSubdl,
-                onSelectTrack = { track ->
-                    viewModel.selectSubtitleTrack(track)
-                    applySubtitleTrack(track)
-                },
-                onSelectSubdl = { subdl ->
-                    viewModel.selectSubdlSubtitle(subdl) { newTrack ->
-                        applySubtitleTrack(newTrack)
-                    }
-                },
-                onSearchSubdlClick = {
-                    viewModel.searchSubdlSubtitles()
-                },
-                onDismiss = {
-                    viewModel.closeSubtitlePicker()
-                }
-            )
-            // Next Episode Prompt for TV Series (When <= 90s remaining)
-            if (uiState.nextEpisode != null) {
+                TvSubtitlePickerModal(
+                    isVisible = uiState.isSubtitlePickerVisible,
+                    availableSubtitles = resolved.subtitles,
+                    selectedSubtitle = uiState.selectedSubtitle,
+                    isSubtitleEnabled = uiState.isSubtitleEnabled,
+                    subdlSubtitles = uiState.subdlSubtitles,
+                    isSearchingSubdl = uiState.isSearchingSubdl,
+                    onSelectTrack = { track ->
+                        viewModel.selectSubtitleTrack(track)
+                        applySubtitleTrack(track)
+                    },
+                    onSelectSubdl = { subdl ->
+                        viewModel.selectSubdlSubtitle(subdl) { newTrack ->
+                            applySubtitleTrack(newTrack)
+                        }
+                    },
+                    onSearchSubdlClick = { viewModel.searchSubdlSubtitles() },
+                    onDismiss = { viewModel.closeSubtitlePicker() }
+                )
+            } else {
+                MobilePlayerControls(
+                    title = resolved.title,
+                    isVisible = showControls && !uiState.isSubtitlePickerVisible,
+                    isLocked = isScreenLocked,
+                    isPlaying = isPlaying,
+                    currentPosMs = currentPos,
+                    durationMs = duration,
+                    isSubtitleEnabled = uiState.isSubtitleEnabled,
+                    selectedSubtitleLabel = uiState.selectedSubtitle?.label,
+                    resizeMode = resizeMode,
+                    onToggleVisibility = {
+                        showControls = !showControls
+                        userInteractionCount++
+                    },
+                    onToggleLock = {
+                        isScreenLocked = !isScreenLocked
+                        if (isScreenLocked) showControls = false else showControls = true
+                        userInteractionCount++
+                    },
+                    onToggleOrientation = {
+                        isLandscapeMode = !isLandscapeMode
+                    },
+                    onBackClick = onBack,
+                    onToggleResizeMode = { cycleResizeMode() },
+                    onPlayPauseClick = {
+                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        showControls = true
+                        userInteractionCount++
+                    },
+                    onSeekBackward = {
+                        exoPlayer.seekTo((exoPlayer.currentPosition - 10000L).coerceAtLeast(0L))
+                        userInteractionCount++
+                    },
+                    onSeekForward = {
+                        exoPlayer.seekTo((exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration))
+                        userInteractionCount++
+                    },
+                    onSeekTo = { targetMs ->
+                        exoPlayer.seekTo(targetMs)
+                        showControls = true
+                        userInteractionCount++
+                    },
+                    onOpenSubtitlePicker = {
+                        viewModel.openSubtitlePicker()
+                        userInteractionCount++
+                    },
+                    onScrubbingChanged = { scrubbing -> isScrubbing = scrubbing },
+                    onUserInteraction = { userInteractionCount++ }
+                )
+
+                MobileSubtitlePickerModal(
+                    isVisible = uiState.isSubtitlePickerVisible,
+                    availableSubtitles = resolved.subtitles,
+                    selectedSubtitle = uiState.selectedSubtitle,
+                    isSubtitleEnabled = uiState.isSubtitleEnabled,
+                    subdlSubtitles = uiState.subdlSubtitles,
+                    isSearchingSubdl = uiState.isSearchingSubdl,
+                    onSelectTrack = { track ->
+                        viewModel.selectSubtitleTrack(track)
+                        applySubtitleTrack(track)
+                    },
+                    onSelectSubdl = { subdl ->
+                        viewModel.selectSubdlSubtitle(subdl) { newTrack ->
+                            applySubtitleTrack(newTrack)
+                        }
+                    },
+                    onSearchSubdlClick = { viewModel.searchSubdlSubtitles() },
+                    onDismiss = { viewModel.closeSubtitlePicker() }
+                )
+            }
+
+            // Auto-Next Episode Prompt (both TV & Mobile)
+            if (uiState.nextEpisode != null && !isScreenLocked) {
                 val remainingSec = (remainingMs / 1000).toInt().coerceAtLeast(0)
                 TvNextEpisodePrompt(
                     nextEpisode = uiState.nextEpisode!!,
                     remainingSeconds = remainingSec,
                     isVisible = isNextPromptVisible && !uiState.isSubtitlePickerVisible,
-                    onPlayNext = {
-                        viewModel.playNextEpisode()
-                    },
-                    onDismiss = {
-                        viewModel.dismissNextEpisode()
-                    },
+                    onPlayNext = { viewModel.playNextEpisode() },
+                    onDismiss = { viewModel.dismissNextEpisode() },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(
-                            end = 36.dp,
-                            bottom = if (showControls) 115.dp else 40.dp
+                            end = if (isTv) 36.dp else 20.dp,
+                            bottom = if (showControls) 115.dp else 32.dp
                         )
                 )
             }
+        }
+
+        // Cloudflare Turnstile Interactive WebView Overlay (v5.0.4)
+        uiState.turnstilePending?.let { req ->
+            TurnstileVerificationDialog(
+                siteKey = req.siteKey,
+                action = req.action,
+                deviceId = req.deviceId,
+                originUrl = req.originUrl,
+                onToken = { token -> viewModel.submitTurnstileToken(token) },
+                onCancel = { viewModel.cancelTurnstile() }
+            )
         }
     }
 }

@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
@@ -41,9 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,20 +54,22 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.idlix.tv.BuildConfig
 import com.idlix.tv.R
+import com.idlix.tv.ui.mobile.CinePixelWordmark
 import com.idlix.tv.ui.theme.NetflixBlack
 import com.idlix.tv.ui.theme.NetflixDarkCard
 import com.idlix.tv.ui.theme.NetflixLightGray
 import com.idlix.tv.ui.theme.NetflixRed
 import com.idlix.tv.ui.theme.NetflixWhite
 
-private const val GITHUB_URL = "https://github.com/buildboxstudio/PIXELTV-Android-Streaming"
+private const val GITHUB_URL = "https://github.com/afirmansyah26-code/cinepixel"
 
 enum class NavItem(val labelRes: Int, val icon: ImageVector) {
     HOME(R.string.home, Icons.Default.Home),
     SEARCH(R.string.search, Icons.Default.Search),
     CONTINUE_WATCHING(R.string.continue_watching, Icons.Default.History),
     MOVIES(R.string.movies, Icons.Default.Movie),
-    SERIES(R.string.series, Icons.Default.Tv)
+    SERIES(R.string.series, Icons.Default.Tv),
+    ACCOUNT(R.string.account, Icons.Default.Person)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -78,13 +78,21 @@ fun TvNavDrawer(
     selectedItem: NavItem,
     onItemSelected: (NavItem) -> Unit,
     onOpenSettings: () -> Unit,
+    showDrawer: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    if (!showDrawer) {
+        Box(modifier = modifier.fillMaxSize().background(NetflixBlack)) {
+            content()
+        }
+        return
+    }
+
     var isExpanded by remember { mutableStateOf(false) }
     val homeFocusRequester = remember { FocusRequester() }
     val drawerWidth by animateDpAsState(
-        targetValue = if (isExpanded) 210.dp else 64.dp,
+        targetValue = if (isExpanded) 216.dp else 64.dp,
         label = "drawerWidth"
     )
 
@@ -97,7 +105,6 @@ fun TvNavDrawer(
     }
 
     Box(modifier = modifier.fillMaxSize().background(NetflixBlack)) {
-        // 1. Screen Content: Fixed start padding ensures content never resizes or relayouts during animation
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -106,7 +113,6 @@ fun TvNavDrawer(
             content()
         }
 
-        // 2. Scrim overlay when drawer is expanded
         if (isExpanded) {
             Box(
                 modifier = Modifier
@@ -115,37 +121,27 @@ fun TvNavDrawer(
             )
         }
 
-        // 3. Navigation Rail / Drawer: Floating overlay
         Column(
             modifier = Modifier
                 .fillMaxHeight()
                 .width(drawerWidth)
-                .background(NetflixBlack.copy(alpha = if (isExpanded) 0.82f else 0.72f))
+                .background(NetflixBlack.copy(alpha = if (isExpanded) 0.90f else 0.78f))
                 .border(1.dp, Color.White.copy(alpha = 0.08f))
-                .padding(vertical = 24.dp, horizontal = 10.dp)
+                .padding(vertical = 20.dp, horizontal = 10.dp)
                 .onFocusChanged { isExpanded = it.hasFocus },
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 8.dp),
                 contentAlignment = if (isExpanded) Alignment.CenterStart else Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(R.drawable.pixel_logo),
-                    contentDescription = "Pixel TV",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .padding(horizontal = if (isExpanded) 8.dp else 2.dp)
-                        .fillMaxWidth()
-                        .height(if (isExpanded) 28.dp else 16.dp)
-                )
+                CinePixelWordmark(compact = !isExpanded)
             }
 
-            // Navigation items
-            NavItem.values().forEach { item ->
+            NavItem.entries.forEach { item ->
                 val isSelected = item == selectedItem
                 var itemFocused by remember { mutableStateOf(false) }
 
@@ -153,14 +149,14 @@ fun TvNavDrawer(
                     onClick = { onItemSelected(item) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(42.dp)
                         .then(if (item == NavItem.HOME) Modifier.focusRequester(homeFocusRequester) else Modifier)
                         .onFocusChanged { itemFocused = it.isFocused },
                     scale = CardDefaults.scale(focusedScale = 1.0f),
                     glow = CardDefaults.glow(focusedGlow = Glow.None),
                     shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp)),
                     colors = CardDefaults.colors(
-                        containerColor = if (itemFocused) NetflixDarkCard else Color.Transparent,
+                        containerColor = if (isSelected) NetflixDarkCard else Color.Transparent,
                         focusedContainerColor = NetflixRed
                     )
                 ) {
@@ -207,7 +203,7 @@ private fun SettingsAction(isExpanded: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(46.dp)
             .onFocusChanged { isFocused = it.isFocused },
         scale = CardDefaults.scale(focusedScale = 1.0f),
         glow = CardDefaults.glow(focusedGlow = Glow.None),
@@ -266,7 +262,7 @@ private fun AboutFooter(isExpanded: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 4.dp)
-            .height(52.dp)
+            .height(48.dp)
             .onFocusChanged { isFocused = it.isFocused },
         scale = CardDefaults.scale(focusedScale = 1.0f),
         glow = CardDefaults.glow(focusedGlow = Glow.None),
@@ -292,18 +288,13 @@ private fun AboutFooter(isExpanded: Boolean) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = stringResource(R.string.about),
+                        text = stringResource(R.string.app_name),
                         color = if (isFocused) NetflixWhite else NetflixLightGray,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = stringResource(R.string.version_format, BuildConfig.VERSION_NAME),
-                        color = NetflixLightGray,
-                        fontSize = 10.sp
-                    )
-                    Text(
-                        text = stringResource(R.string.open_github),
                         color = NetflixLightGray,
                         fontSize = 10.sp
                     )

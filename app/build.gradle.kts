@@ -15,19 +15,34 @@ val localProperties = Properties().apply {
     }
 }
 
+fun signingProp(envKey: String, propKey: String): String? {
+    return System.getenv(envKey)?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+}
+
+val releaseStoreFilePath = signingProp("SIGNING_STORE_FILE", "storeFile")
+val releaseStorePassword = signingProp("SIGNING_STORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingProp("SIGNING_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingProp("SIGNING_KEY_PASSWORD", "keyPassword")
+val hasReleaseSigning = releaseStoreFilePath != null &&
+    file(releaseStoreFilePath).exists() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.idlix.tv"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.pixeltv.tv"
+        applicationId = "com.cinepixel.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "5.0.2"
+        versionCode = 1
+        versionName = "1.0.0"
 
-        val backendUrl = localProperties.getProperty("backendApiUrl") ?: "https://streamapi.abdiworks.my.id/"
-        buildConfigField("String", "BACKEND_API_URL", "\"$backendUrl\"")
+        val defaultMirror = localProperties.getProperty("mirrorBaseUrl") ?: "https://z3.idlixku.com/"
+        buildConfigField("String", "BACKEND_API_URL", "\"$defaultMirror\"")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -39,12 +54,13 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            val storeFilePath = localProperties.getProperty("storeFile") ?: "/Users/abdi/upload-keystore.jks"
-            storeFile = file(storeFilePath)
-            storePassword = localProperties.getProperty("storePassword")
-            keyAlias = localProperties.getProperty("keyAlias")
-            keyPassword = localProperties.getProperty("keyPassword")
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -52,7 +68,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -101,15 +119,16 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
 
-    // Compose BOM & Core
+    // Compose BOM, Core & Mobile Material 3
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
-    // Android TV Compose (Netflix-style UI)
+    // Android TV Compose (Leanback UI)
     implementation(libs.androidx.tv.foundation)
     implementation(libs.androidx.tv.material)
 
@@ -123,15 +142,16 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.common)
 
-    // Network & Serialization
+    // Network, DoH & Serialization
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
+    implementation(libs.okhttp.dnsoverhttps)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 
-    // Coil for TV image loading
+    // Coil for image loading
     implementation(libs.coil.compose)
 
     testImplementation(libs.junit)

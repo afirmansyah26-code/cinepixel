@@ -1,9 +1,10 @@
 <resources>
-    <style name="Theme.IdlixTV" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/netflix_black</item>
-        <item name="android:colorBackground">@color/netflix_black</item>
-        <item name="android:colorPrimary">@color/netflix_red</item>
+    <style name="Theme.CinePixel" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/cinema_bg</item>
+        <item name="android:colorBackground">@color/cinema_bg</item>
+        <item name="android:colorPrimary">@color/cinema_crimson</item>
+        <item name="android:statusBarColor">@color/cinema_bg</item>
+        <item name="android:navigationBarColor">@color/cinema_bg</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowFullscreen">true</item>
     </style>
 </resources>

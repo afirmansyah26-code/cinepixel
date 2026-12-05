@@ -11,8 +11,14 @@
     kotlinx.serialization.KSerializer serializer();
 }
 
-# Preserve Data Models for JSON serialization
+# Preserve Data Models & StoredCookie for JSON serialization
 -keep class com.idlix.tv.data.model.** { *; }
+-keep class com.idlix.tv.data.local.AuthCookieJar$StoredCookie** { *; }
+
+# Preserve WebView JavascriptInterface bridge (Cloudflare Turnstile)
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
 # Debug symbols & stack trace line numbers deobfuscation
 -keepattributes SourceFile,LineNumberTable
@@ -28,6 +34,3 @@
 # Media3 / ExoPlayer
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
-
-# Room
--keep class * extends androidx.room.RoomDatabase

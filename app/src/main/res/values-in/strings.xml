@@ -1,9 +1,10 @@
 <resources>
-    <string name="app_name">Pixel TV v5.0.2</string>
+    <string name="app_name">CinePixel</string>
     <string name="home">Beranda</string>
     <string name="movies">Film</string>
     <string name="series">Serial TV</string>
-    <string name="search">Pencarian</string>
+    <string name="search">Cari</string>
+    <string name="account">Akun</string>
     <string name="continue_watching">Lanjutkan Menonton</string>
     <string name="continue_watching_subtitle">Daftar tayangan yang belum Anda selesaikan</string>
     <string name="continue_watching_count">Daftar tayangan yang belum Anda selesaikan (%d)</string>
@@ -43,12 +44,14 @@
     <string name="remaining_minutes">Sisa %d mnt</string>
     <string name="clear_all">Hapus Semua</string>
     <string name="delete">Hapus</string>
+    <string name="cancel">Batal</string>
     <string name="no_history_title">Belum Ada Riwayat Menonton</string>
     <string name="no_history_desc">Tayangan yang belum selesai Anda tonton akan otomatis muncul di sini.</string>
     <string name="explore_home">Jelajahi Beranda</string>
     <string name="search_placeholder">Ketik judul film, serial TV, atau topik pencarian...</string>
     <string name="popular_searches">Pencarian Populer:</string>
     <string name="search_hint">Gunakan remote TV atau pilih pencarian populer di atas untuk mencari tontonan.</string>
+    <string name="mobile_search_hint">Ketik judul film atau serial, atau pilih pencarian populer di atas.</string>
     <string name="no_results_for">Tidak ada hasil ditemukan untuk \"%s\"</string>
     <string name="loading_secure_stream">Memuat pemutaran aman...</string>
     <string name="starting_in_seconds">Memulai dalam %d detik</string>
@@ -69,21 +72,28 @@
     <string name="subtitle_on">Subtitle AKTIF</string>
     <string name="subtitle_off">Subtitle NONAKTIF</string>
     <string name="settings">Pengaturan</string>
-    <string name="settings_desc">Konfigurasi Backend API dan Third-Party Subtitle langsung dari remote TV Anda.</string>
-    <string name="backend_api_header">Server Backend API</string>
-    <string name="active_backend_url">URL Aktif: %s</string>
-    <string name="test_backend_connection">Uji Koneksi Backend</string>
+    <string name="settings_desc">Atur DNS-over-HTTPS, Domain Mirror IDLIX, dan Subtitle SubDL.</string>
+    <string name="backend_api_header">Domain Mirror IDLIX</string>
+    <string name="mirror_domain_desc">Biarkan default kecuali domain mirror IDLIX berubah sebelum redirect otomatis diperbarui.</string>
+    <string name="active_backend_url">Mirror Aktif: %s</string>
+    <string name="test_backend_connection">Uji Koneksi</string>
     <string name="testing">Menguji...</string>
-    <string name="reset_default_url">Reset Default URL</string>
-    <string name="subdl_api_header">SubDL API Key (Third-Party Subtitle)</string>
-    <string name="subdl_api_desc">Key ini digunakan untuk mencari &amp; mendownload subtitle otomatis dari SubDL.com jika subtitle bawaan tidak ada.</string>
+    <string name="reset_default_url">Reset Mirror Default</string>
+    <string name="dns_header">DNS-over-HTTPS (DoH)</string>
+    <string name="dns_desc">Membantu menembus blokir DNS ISP agar katalog dan video berjalan lancar.</string>
+    <string name="dns_cloudflare">Cloudflare</string>
+    <string name="dns_adguard">AdGuard</string>
+    <string name="dns_google">Google</string>
+    <string name="dns_system">Sistem</string>
+    <string name="subdl_api_header">SubDL API Key (Subtitle Alternatif)</string>
+    <string name="subdl_api_desc">Digunakan untuk mencari &amp; mengunduh subtitle otomatis dari SubDL.com jika subtitle bawaan tidak tersedia.</string>
     <string name="test_subdl_key">Uji SubDL Key</string>
     <string name="reset_default_key">Reset Default Key</string>
-    <string name="save_all_settings">Simpan Semua Pengaturan</string>
-    <string name="settings_saved_success">Semua pengaturan berhasil disimpan &amp; diterapkan!</string>
-    <string name="backend_testing">Menguji koneksi ke backend...</string>
-    <string name="backend_connected">Backend terhubung! (HTTP %1$d, %2$dms)</string>
-    <string name="backend_failed_http">Backend merespon HTTP %d</string>
+    <string name="save_all_settings">Simpan Pengaturan</string>
+    <string name="settings_saved_success">Pengaturan berhasil disimpan &amp; diterapkan!</string>
+    <string name="backend_testing">Menguji koneksi ke mirror...</string>
+    <string name="backend_connected">Mirror terhubung! (HTTP %1$d, %2$dms)</string>
+    <string name="backend_failed_http">Mirror merespon HTTP %d</string>
     <string name="backend_failed_error">Koneksi gagal: %s</string>
     <string name="subdl_testing">Menguji SubDL API key...</string>
     <string name="subdl_valid">SubDL API Key valid &amp; aktif!</string>
@@ -103,4 +113,28 @@
     <string name="aspect_fit">Fit</string>
     <string name="aspect_zoom">Zoom</string>
     <string name="aspect_stretch">Regang</string>
+
+    <!-- Account & Turnstile (v5.0.4) -->
+    <string name="account_idlix_title">Akun IDLIX</string>
+    <string name="account_idlix_subtitle">Masuk dengan akun IDLIX gratis Anda agar pemutaran film dan serial lebih lancar. Kredensial hanya disimpan lokal di perangkat Anda.</string>
+    <string name="email_or_username">Email atau Username</string>
+    <string name="password">Kata Sandi</string>
+    <string name="sign_in">Masuk</string>
+    <string name="sign_out">Keluar</string>
+    <string name="refresh_session">Perbarui Sesi</string>
+    <string name="signed_in_badge">Sesi Aktif</string>
+    <string name="not_signed_in_badge">Belum Masuk</string>
+    <string name="device_limit_title">Batas Perangkat Tercapai</string>
+    <string name="device_limit_desc">Akun Anda sudah masuk di %1$d dari %2$d perangkat. Ganti sesi sebelumnya untuk masuk di perangkat ini?</string>
+    <string name="replace_and_sign_in">Ganti &amp; Masuk</string>
+    <string name="turnstile_title">Verifikasi Keamanan</string>
+    <string name="turnstile_desc">Selesaikan verifikasi Cloudflare di bawah ini untuk melanjutkan pemutaran video.</string>
+    <string name="turnstile_error_code">Gagal verifikasi (%s). Silakan coba lagi.</string>
+
+    <!-- Mobile Player Extras -->
+    <string name="lock_screen">Kunci</string>
+    <string name="unlock_screen">Buka Kunci</string>
+    <string name="screen_locked">Layar terkunci</string>
+    <string name="tap_to_unlock">Ketuk tombol buka kunci</string>
+    <string name="rotate_screen">Putar</string>
 </resources>
