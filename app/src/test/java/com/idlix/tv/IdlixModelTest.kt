@@ -11,6 +11,7 @@ import com.idlix.tv.data.model.SearchResponse
 import com.idlix.tv.data.repository.IdlixRepository
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -123,6 +124,14 @@ class IdlixModelTest {
             ClaimRequest(gateToken = "sample_gate_jwt", verificationToken = "cf_token_123")
         )
         assertTrue(claimReqJson.contains("cf_token_123"))
+
+        // Tanpa token verifikasi, field tidak boleh dikirim sebagai null eksplisit:
+        // server IDLIX menolak claim tersebut saat tahap redeem.
+        val claimReqWithoutToken = ApiClient.json.encodeToString(
+            ClaimRequest(gateToken = "sample_gate_jwt")
+        )
+        assertTrue(claimReqWithoutToken.contains("\"gateToken\":\"sample_gate_jwt\""))
+        assertFalse(claimReqWithoutToken.contains("verificationToken"))
 
         val claimJson = """
         {

@@ -6,6 +6,7 @@ import com.idlix.tv.BuildConfig
 import com.idlix.tv.IdlixTvApp
 import com.idlix.tv.data.local.AuthCookieJar
 import com.idlix.tv.data.model.ApiErrorResponse
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
 import okhttp3.Dns
@@ -41,10 +42,14 @@ object ApiClient {
 
     private val DID_COOKIE_REGEX = Regex("did=([a-fA-F0-9]{20,64})")
 
+    @OptIn(ExperimentalSerializationApi::class)
     val json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
         isLenient = true
+        // IDLIX menolak claim jika field opsional dikirim sebagai null eksplisit.
+        // Field nullable bernilai null harus dihilangkan dari body JSON.
+        explicitNulls = false
     }
 
     @Volatile
