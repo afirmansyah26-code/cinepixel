@@ -51,11 +51,15 @@ function Write-Warn([string]$Text) {
 }
 
 function Invoke-Git {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Args)
-    $out = & git @Args 2>&1
-    if ($LASTEXITCODE -ne 0) {
+    param([string[]]$GitArgs)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $out = & git @GitArgs 2>&1
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+    if ($code -ne 0) {
         $msg = ($out | Out-String).Trim()
-        throw "git $($Args -join ' ') gagal (exit $LASTEXITCODE): $msg"
+        throw "git $($GitArgs -join ' ') gagal (exit $code): $msg"
     }
     return $out
 }
@@ -88,7 +92,7 @@ function Get-GitHubSlug([string]$RemoteUrl) {
 }
 
 # 1. Locate repository root & Gradle file
-$repoRoot = (Invoke-Git rev-parse --show-toplevel | Select-Object -First 1).ToString().Trim()
+$repoRoot = (Invoke-Git @("rev-parse", "--show-toplevel") | Select-Object -First 1).ToString().Trim()
 Set-Location $repoRoot
 
 $gradlePath = Join-Path $repoRoot "app\build.gradle.kts"
@@ -97,13 +101,13 @@ if (-not (Test-Path $gradlePath)) {
 }
 
 Write-Step "Memeriksa status repositori"
-$currentBranch = (Invoke-Git rev-parse --abbrev-ref HEAD | Select-Object -First 1).ToString().Trim()
+$currentBranch = (Invoke-Git @("rev-parse", "--abbrev-ref", "HEAD") | Select-Object -First 1).ToString().Trim()
 if ($currentBranch -eq "HEAD") {
     throw "Repositori dalam kondisi detached HEAD. Checkout ke branch terlebih dahulu."
 }
 $targetBranch = if ([string]::IsNullOrWhiteSpace($Branch)) { $currentBranch } else { $Branch.Trim() }
 
-$remoteUrl = (Invoke-Git remote get-url $Remote | Select-Object -First 1).ToString().Trim()
+$remoteUrl = (Invoke-Git @("remote", "get-url", $Remote) | Select-Object -First 1).ToString().Trim()
 $repoSlug = Get-GitHubSlug $remoteUrl
 Write-Ok "Repo root      : $repoRoot"
 Write-Ok "Branch aktif   : $currentBranch (target push: $Remote/$targetBranch)"
@@ -132,8 +136,12 @@ Write-Ok "Versi Gradle   : versionName=$currentName, versionCode=$currentCode"
 # 3. Inspect remote tags to avoid collisions & compute next patch version
 Write-Step "Memeriksa tag rilis di remote ($Remote)"
 $remoteTags = @()
-$lsTagsRaw = & git ls-remote --tags $Remote "refs/tags/v*" 2>&1
-if ($LASTEXITCODE -eq 0) {
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$lsTagsRaw = & git ls-remote --tags $Remote "refs/tags/v*" 2>$null
+$lsTagsExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+if ($lsTagsExit -eq 0) {
     foreach ($line in $lsTagsRaw) {
         if ($line -match 'refs/tags/(v[^\^\s]+)$') {
             $t = $Matches[1]
@@ -245,22 +253,22 @@ Write-Ok "Diperbarui: versionCode=$targetCode, versionName=$targetVersionName"
 
 # 6. Commit & create annotated tag
 Write-Step "Membuat commit & tag $targetTag"
-Invoke-Git add -- app/build.gradle.kts | Out-Null
+Invoke-Git @("add", "--", "app/build.gradle.kts") | Out-Null
 
 $stagedCheck = & git diff --cached --name-only -- app/build.gradle.kts
 if (-not [string]::IsNullOrWhiteSpace(($stagedCheck | Out-String).Trim())) {
-    Invoke-Git commit -m "release: $targetTag" | Out-Null
-    Write-Ok "Commit dibuat: $((Invoke-Git log -1 --oneline | Select-Object -First 1).ToString().Trim())"
+    Invoke-Git @("commit", "-m", "release: $targetTag") | Out-Null
+    Write-Ok "Commit dibuat: $((Invoke-Git @('log', '-1', '--oneline') | Select-Object -First 1).ToString().Trim())"
 } else {
     Write-Warn "app/build.gradle.kts tidak berubah; menandai commit HEAD saat ini."
 }
 
-$releaseSha = (Invoke-Git rev-parse HEAD | Select-Object -First 1).ToString().Trim()
+$releaseSha = (Invoke-Git @("rev-parse", "HEAD") | Select-Object -First 1).ToString().Trim()
 
 if ($Force) {
-    Invoke-Git tag -fa $targetTag -m $tagMessage | Out-Null
+    Invoke-Git @("tag", "-fa", $targetTag, "-m", $tagMessage) | Out-Null
 } else {
-    Invoke-Git tag -a $targetTag -m $tagMessage | Out-Null
+    Invoke-Git @("tag", "-a", $targetTag, "-m", $tagMessage) | Out-Null
 }
 Write-Ok "Annotated tag dibuat: $targetTag -> $($releaseSha.Substring(0,7))"
 
@@ -274,13 +282,13 @@ if ($NoPush) {
 
 # 7. Push target branch + ONLY this single release tag
 Write-Step "Push branch & tag $targetTag ke $Remote"
-Invoke-Git push $Remote "HEAD:$targetBranch" | Out-Null
+Invoke-Git @("push", $Remote, "HEAD:$targetBranch") | Out-Null
 Write-Ok "Branch di-push: HEAD -> $Remote/$targetBranch"
 
 if ($Force) {
-    Invoke-Git push $Remote "refs/tags/$targetTag" --force | Out-Null
+    Invoke-Git @("push", $Remote, "refs/tags/$targetTag", "--force") | Out-Null
 } else {
-    Invoke-Git push $Remote "refs/tags/$targetTag" | Out-Null
+    Invoke-Git @("push", $Remote, "refs/tags/$targetTag") | Out-Null
 }
 Write-Ok "Tag di-push: $targetTag (hanya tag ini, tag lama tidak ikut)"
 
