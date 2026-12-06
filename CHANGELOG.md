@@ -6,6 +6,13 @@ Semua perubahan signifikan didokumentasikan di sini. Format mengikuti [Keep a Ch
 
 ---
 
+## [Unreleased]
+
+### Diperbaiki
+- **Claim pemutaran ditolak saat redeem** (`Invalid playback redemption` / `invalid-claim`): `ApiClient.json` kini memakai `explicitNulls = false` sehingga `ClaimRequest.verificationToken` yang bernilai null **tidak dikirim** sebagai `null` eksplisit. Field opsional yang dikirim sebagai null membuat server IDLIX menghasilkan claim yang tidak valid saat tahap redeem HLS.
+
+---
+
 ## [1.0.0] — 2026-12-05 *(CinePixel — Rilis Pertama Hybrid Mobile & TV)*
 
 ### Ditambahkan
