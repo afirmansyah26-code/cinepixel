@@ -33,6 +33,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -134,15 +136,27 @@ jobs:
           APK_SIZE=$(du -h "$RELEASE_APK" | awk '{print $1}')
           SIGN_STATUS=$( [ "$IS_SIGNED" = "true" ] && echo "Signed" || echo "Unsigned" )
 
-          printf "## CinePixel %s\n\n" "$TAG" > "$RUNNER_TEMP/notes.md"
-          printf "Hybrid Android Mobile & Android TV streaming app (direct v5.0.4 architecture).\n\n" >> "$RUNNER_TEMP/notes.md"
-          printf -- "- **Package ID**: \`com.cinepixel.app\`\n" >> "$RUNNER_TEMP/notes.md"
-          printf -- "- **Min SDK**: Android 8.0 (API 26)\n" >> "$RUNNER_TEMP/notes.md"
-          printf -- "- **APK**: \`CinePixel-%s.apk\` (%s, %s)\n" "$TAG" "$APK_SIZE" "$SIGN_STATUS" >> "$RUNNER_TEMP/notes.md"
-          printf -- "- **SHA-256**: \`%s\`\n\n" "$APK_SHA" >> "$RUNNER_TEMP/notes.md"
-          printf "### Catatan Pemasangan\n" >> "$RUNNER_TEMP/notes.md"
-          printf -- "- Unduh dan pasang \`CinePixel-%s.apk\` langsung di HP Android atau Android TV.\n" "$TAG" >> "$RUNNER_TEMP/notes.md"
-          printf -- "- Buka menu **Akun** untuk masuk dengan akun IDLIX Anda sebelum memutar film atau serial.\n" >> "$RUNNER_TEMP/notes.md"
+          if [ -f "RELEASE_NOTES_${TAG}.md" ]; then
+            cp "RELEASE_NOTES_${TAG}.md" "$RUNNER_TEMP/notes.md"
+            printf "\n---\n- **APK**: \`CinePixel-%s.apk\` (%s, %s)\n" "$TAG" "$APK_SIZE" "$SIGN_STATUS" >> "$RUNNER_TEMP/notes.md"
+            printf -- "- **SHA-256**: \`%s\`\n" "$APK_SHA" >> "$RUNNER_TEMP/notes.md"
+          else
+            PREV_TAG=$(git tag --list 'v1.*' --sort=-v:refname | grep -Fxv "$TAG" | head -n1 || true)
+            printf "## CinePixel %s\n\n" "$TAG" > "$RUNNER_TEMP/notes.md"
+            printf "Hybrid Android Mobile & Android TV streaming app.\n\n" >> "$RUNNER_TEMP/notes.md"
+            printf -- "- **Package ID**: \`com.cinepixel.app\`\n" >> "$RUNNER_TEMP/notes.md"
+            printf -- "- **Min SDK**: Android 8.0 (API 26)\n" >> "$RUNNER_TEMP/notes.md"
+            printf -- "- **APK**: \`CinePixel-%s.apk\` (%s, %s)\n" "$TAG" "$APK_SIZE" "$SIGN_STATUS" >> "$RUNNER_TEMP/notes.md"
+            printf -- "- **SHA-256**: \`%s\`\n\n" "$APK_SHA" >> "$RUNNER_TEMP/notes.md"
+            if [ -n "$PREV_TAG" ]; then
+              CHANGES=$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)" | head -n 20 || true)
+              if [ -n "$CHANGES" ]; then
+                printf "### Perubahan sejak %s\n%s\n\n" "$PREV_TAG" "$CHANGES" >> "$RUNNER_TEMP/notes.md"
+              fi
+            fi
+            printf "### Catatan Pemasangan\n" >> "$RUNNER_TEMP/notes.md"
+            printf -- "- Unduh dan pasang \`CinePixel-%s.apk\` langsung di HP Android (profil utama, bukan Dual Apps) atau Android TV.\n" "$TAG" >> "$RUNNER_TEMP/notes.md"
+          fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$RELEASE_APK" dist/SHA256SUMS-release.txt --clobber
