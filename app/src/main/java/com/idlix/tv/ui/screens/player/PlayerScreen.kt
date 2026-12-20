@@ -90,14 +90,14 @@ import com.idlix.tv.ui.theme.NetflixLightGray
 import com.idlix.tv.ui.theme.NetflixRed
 import com.idlix.tv.ui.theme.NetflixWhite
 import com.idlix.tv.ui.util.LocalIsTv
+import com.idlix.tv.ui.util.appendPlaybackTokenQuery
 import kotlinx.coroutines.delay
 import java.util.ArrayList
 
 @OptIn(UnstableApi::class)
 private class QueryPreservingDataSource(
     private val upstream: androidx.media3.datasource.DataSource,
-    private val tokenQuery: String,
-    private val allowedHost: String?
+    private val tokenQuery: String
 ) : androidx.media3.datasource.DataSource {
 
     override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
@@ -107,14 +107,8 @@ private class QueryPreservingDataSource(
     override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
         val uri = dataSpec.uri
         val uriStr = uri.toString()
-        val sameHost = allowedHost.isNullOrBlank() ||
-            uri.host.equals(allowedHost, ignoreCase = true)
-        val finalUri = if (sameHost && tokenQuery.isNotBlank() && !uriStr.contains("t=")) {
-            val delimiter = if (uriStr.contains("?")) "&" else "?"
-            Uri.parse("$uriStr$delimiter$tokenQuery")
-        } else {
-            uri
-        }
+        val finalUriStr = appendPlaybackTokenQuery(uriStr, tokenQuery)
+        val finalUri = if (finalUriStr != uriStr) Uri.parse(finalUriStr) else uri
         val finalSpec = if (finalUri != uri) {
             dataSpec.buildUpon().setUri(finalUri).build()
         } else {
@@ -139,11 +133,10 @@ private class QueryPreservingDataSource(
 @OptIn(UnstableApi::class)
 private class QueryPreservingDataSourceFactory(
     private val upstreamFactory: androidx.media3.datasource.DataSource.Factory,
-    private val tokenQuery: String,
-    private val allowedHost: String?
+    private val tokenQuery: String
 ) : androidx.media3.datasource.DataSource.Factory {
     override fun createDataSource(): androidx.media3.datasource.DataSource {
-        return QueryPreservingDataSource(upstreamFactory.createDataSource(), tokenQuery, allowedHost)
+        return QueryPreservingDataSource(upstreamFactory.createDataSource(), tokenQuery)
     }
 }
 
@@ -543,7 +536,7 @@ fun PlayerScreen(
                 runCatching { Uri.parse(resolved.hlsMasterUrl) }.getOrNull()
             }
             val tokenQuery = remember(parsedMasterUri) {
-                parsedMasterUri?.query.orEmpty()
+                parsedMasterUri?.encodedQuery.orEmpty()
             }
             val masterHost = remember(parsedMasterUri) {
                 parsedMasterUri?.host
@@ -563,8 +556,8 @@ fun PlayerScreen(
                     )
             }
 
-            val httpDataSourceFactory = remember(baseHttpFactory, tokenQuery, masterHost) {
-                QueryPreservingDataSourceFactory(baseHttpFactory, tokenQuery, masterHost)
+            val httpDataSourceFactory = remember(baseHttpFactory, tokenQuery) {
+                QueryPreservingDataSourceFactory(baseHttpFactory, tokenQuery)
             }
 
             fun buildMediaSource(

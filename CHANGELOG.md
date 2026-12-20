@@ -13,6 +13,7 @@ Semua perubahan signifikan didokumentasikan di sini. Format mengikuti [Keep a Ch
 - **Body redeem tanpa `mode`** (`Invalid playback redemption` HTTP 400): `RedeemRequest.mode` kini selalu diserialisasi (`@EncodeDefault(ALWAYS)`) sehingga body redeem berisi `{"claim":"...","mode":"browser"}` seperti situs resmi.
 - **Domain mirror usang `z3.idlixku.com`**: default mirror diperbarui ke `https://z4.idlixku.com/`, `z3.idlixku.com` ditambahkan ke daftar host legacy agar URL tersimpan/diinput otomatis dimigrasikan, dan origin claim/redeem dinormalisasi ke origin aktif.
 - **Normalisasi redeem URL**: claim IDLIX dengan `redeemUrl` relatif/absolut kini hanya diarahkan ke `{origin}/api/watch/session/redeem` (tanpa kandidat `/watch/session/redeem` yang 404 atau fallback `e2e.majorplay.net` yang menolak claim IDLIX); URL redeem eksternal tetap dipakai apa adanya.
+- **HLS gagal diputar `ERROR_CODE_IO_BAD_HTTP_STATUS (HTTP 401)`**: token query (`?t=...&pm=browser`) dari master playlist kini ditempel juga ke playlist varian dan segmen di host CDN yang berbeda (`g5.*`, dll.), bukan hanya ke host master (`e2e.majorplay.net`). Sebelumnya segmen lintas-host dikirim tanpa token sehingga CDN menolak dengan `401 missing-token`; token juga diambil dari `encodedQuery` agar `%2F` tidak ter-decode.
 
 ---
 
