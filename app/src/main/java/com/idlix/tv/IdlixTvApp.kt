@@ -7,6 +7,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.idlix.tv.data.api.ApiClient
+import com.idlix.tv.data.local.PlayerAppearanceStore
 import kotlinx.coroutines.Dispatchers
 
 class IdlixTvApp : Application(), ImageLoaderFactory {
@@ -14,6 +15,7 @@ class IdlixTvApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         appContext = this
+        PlayerAppearanceStore.init(this)
     }
 
     override fun newImageLoader(): ImageLoader {

@@ -38,8 +38,8 @@ android {
         applicationId = "com.cinepixel.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.4"
+        versionCode = 5
+        versionName = "1.0.5"
 
         val defaultMirror = localProperties.getProperty("mirrorBaseUrl") ?: "https://z4.idlixku.com/"
         buildConfigField("String", "BACKEND_API_URL", "\"$defaultMirror\"")

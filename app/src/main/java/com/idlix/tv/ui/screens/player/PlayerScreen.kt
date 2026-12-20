@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -80,12 +82,16 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import com.idlix.tv.R
 import com.idlix.tv.data.api.ApiClient
+import com.idlix.tv.data.local.PlayerAppearanceStore
 import com.idlix.tv.data.model.SubtitleTrack
+import com.idlix.tv.data.util.LocaleHelper
 import com.idlix.tv.ui.components.TurnstileVerificationDialog
 import com.idlix.tv.ui.components.TvLoadingSpinner
 import com.idlix.tv.ui.mobile.MobilePlayerControls
 import com.idlix.tv.ui.mobile.MobileSubtitlePickerModal
-import com.idlix.tv.ui.theme.NetflixBlack
+import com.idlix.tv.ui.mobile.MobileSubtitlePositionEditorScreen
+import com.idlix.tv.ui.player.SubtitleOverlay
+import com.idlix.tv.ui.player.rememberPlayerCues
 import com.idlix.tv.ui.theme.NetflixLightGray
 import com.idlix.tv.ui.theme.NetflixRed
 import com.idlix.tv.ui.theme.NetflixWhite
@@ -220,11 +226,13 @@ fun PlayerScreen(
     val isTv = LocalIsTv.current
     val activity = context as? Activity
     val uiState by viewModel.uiState.collectAsState()
+    val appearance by PlayerAppearanceStore.appearance.collectAsState()
 
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     val playerViewRef = remember { mutableStateOf<PlayerView?>(null) }
     var isLandscapeMode by remember { mutableStateOf(true) }
     var isScreenLocked by remember { mutableStateOf(false) }
+    var isEditingPositionOnVideo by remember { mutableStateOf(false) }
 
     // Immersive fullscreen + keep screen on + Mobile auto-landscape lifecycle
     DisposableEffect(isTv) {
@@ -275,6 +283,10 @@ fun PlayerScreen(
 
     BackHandler(enabled = !isTv) {
         when {
+            isEditingPositionOnVideo -> {
+                isEditingPositionOnVideo = false
+                activePlayer?.play()
+            }
             uiState.turnstilePending != null -> viewModel.cancelTurnstile()
             uiState.isSubtitlePickerVisible -> viewModel.closeSubtitlePicker()
             isScreenLocked -> { /* Ignore accidental back while locked */ }
@@ -303,8 +315,8 @@ fun PlayerScreen(
     }
 
     // Auto-hide controls after inactivity
-    LaunchedEffect(showControls, uiState.isSubtitlePickerVisible, isScrubbing, userInteractionCount, isScreenLocked) {
-        if (uiState.isSubtitlePickerVisible || isScrubbing || isScreenLocked) {
+    LaunchedEffect(showControls, uiState.isSubtitlePickerVisible, isScrubbing, userInteractionCount, isScreenLocked, isEditingPositionOnVideo) {
+        if (uiState.isSubtitlePickerVisible || isScrubbing || isScreenLocked || isEditingPositionOnVideo) {
             return@LaunchedEffect
         }
         if (showControls) {
@@ -315,8 +327,8 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(showControls, isTv) {
-        if (isTv && showControls) {
+    LaunchedEffect(showControls, isTv, uiState.isSubtitlePickerVisible, isEditingPositionOnVideo) {
+        if (isTv && showControls && !uiState.isSubtitlePickerVisible && !isEditingPositionOnVideo) {
             delay(50)
             runCatching { playButtonFocusRequester.requestFocus() }
         }
@@ -325,7 +337,7 @@ fun PlayerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(NetflixBlack)
+            .background(Color(appearance.backgroundColor))
             .then(
                 if (isTv) {
                     Modifier
@@ -336,6 +348,11 @@ fun PlayerScreen(
                                 when (keyEvent.nativeKeyEvent.keyCode) {
                                     KeyEvent.KEYCODE_BACK -> {
                                         when {
+                                            isEditingPositionOnVideo -> {
+                                                isEditingPositionOnVideo = false
+                                                activePlayer?.play()
+                                                true
+                                            }
                                             uiState.turnstilePending != null -> {
                                                 viewModel.cancelTurnstile()
                                                 true
@@ -626,14 +643,17 @@ fun PlayerScreen(
                 ExoPlayer.Builder(context, renderersFactory)
                     .setLoadControl(loadControl)
                     .build().apply {
-                        val activeSub = resolved.subtitles.firstOrNull { it.lang.equals("id", ignoreCase = true) }
+                        val prefLang = LocaleHelper.getPreferredLanguage()
+                        val fallbackLang = if (prefLang == "id") "en" else "id"
+                        val activeSub = resolved.subtitles.firstOrNull { it.lang.equals(prefLang, ignoreCase = true) }
+                            ?: resolved.subtitles.firstOrNull { it.lang.equals(fallbackLang, ignoreCase = true) }
                             ?: resolved.subtitles.firstOrNull()
 
                         val finalMediaSource = buildMediaSource(resolved.hlsMasterUrl, activeSub)
                         setMediaSource(finalMediaSource)
 
                         trackSelectionParameters = trackSelectionParameters.buildUpon()
-                            .setPreferredTextLanguage("id")
+                            .setPreferredTextLanguage(prefLang)
                             .setSelectUndeterminedTextLanguage(true)
                             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                             .build()
@@ -746,6 +766,8 @@ fun PlayerScreen(
                 }
             }
 
+            val cues by rememberPlayerCues(exoPlayer)
+
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
@@ -756,22 +778,33 @@ fun PlayerScreen(
                         player = exoPlayer
                         useController = false
                         playerViewRef.value = this
-                        subtitleView?.apply {
-                            setUserDefaultStyle()
-                            setUserDefaultTextSize()
-                            setFractionalTextSize(0.053f)
-                        }
+                        setBackgroundColor(appearance.backgroundColor)
+                        setShutterBackgroundColor(appearance.backgroundColor)
+                        subtitleView?.visibility = View.GONE
                         applyPlayerResizeMode(this, initialResizeMode)
                     }
                 },
-                update = { playerView -> applyPlayerResizeMode(playerView, resizeMode) },
+                update = { playerView ->
+                    playerView.setBackgroundColor(appearance.backgroundColor)
+                    playerView.setShutterBackgroundColor(appearance.backgroundColor)
+                    playerView.subtitleView?.visibility = View.GONE
+                    applyPlayerResizeMode(playerView, resizeMode)
+                },
                 modifier = Modifier.fillMaxSize()
             )
+
+            if (uiState.isSubtitleEnabled && !isEditingPositionOnVideo) {
+                SubtitleOverlay(
+                    cues = cues,
+                    appearance = appearance,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             if (isTv) {
                 TvPlayerControls(
                     title = resolved.title,
-                    isVisible = showControls && !uiState.isSubtitlePickerVisible,
+                    isVisible = showControls && !uiState.isSubtitlePickerVisible && !isEditingPositionOnVideo,
                     isPlaying = isPlaying,
                     currentPosMs = currentPos,
                     durationMs = duration,
@@ -808,7 +841,7 @@ fun PlayerScreen(
                         val trackSelector = exoPlayer.trackSelectionParameters.buildUpon()
                         if (willBeEnabled) {
                             trackSelector
-                                .setPreferredTextLanguage(uiState.selectedSubtitle?.lang ?: "id")
+                                .setPreferredTextLanguage(uiState.selectedSubtitle?.lang ?: LocaleHelper.getPreferredLanguage())
                                 .setSelectUndeterminedTextLanguage(true)
                                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                         } else {
@@ -831,6 +864,17 @@ fun PlayerScreen(
                     isSubtitleEnabled = uiState.isSubtitleEnabled,
                     subdlSubtitles = uiState.subdlSubtitles,
                     isSearchingSubdl = uiState.isSearchingSubdl,
+                    subdlCandidates = uiState.subdlCandidates,
+                    subdlError = uiState.subdlError,
+                    subdlActiveQuery = uiState.subdlActiveQuery,
+                    isManualSearchOpen = uiState.isManualSearchOpen,
+                    manualTitle = uiState.manualTitle,
+                    manualYear = uiState.manualYear,
+                    manualSeason = uiState.manualSeason,
+                    manualEpisode = uiState.manualEpisode,
+                    isUsingSessionOverride = uiState.isUsingSessionOverride,
+                    isAppearancePanelOpen = uiState.isAppearancePanelOpen,
+                    isSeries = contentType.equals("tv", ignoreCase = true) || contentType.equals("series", ignoreCase = true),
                     onSelectTrack = { track ->
                         viewModel.selectSubtitleTrack(track)
                         applySubtitleTrack(track)
@@ -841,12 +885,42 @@ fun PlayerScreen(
                         }
                     },
                     onSearchSubdlClick = { viewModel.searchSubdlSubtitles() },
+                    onOpenManualSearch = { viewModel.openManualSearch() },
+                    onCloseManualSearch = { viewModel.closeManualSearch() },
+                    onManualTitleChange = { viewModel.updateManualTitle(it) },
+                    onManualYearChange = { viewModel.updateManualYear(it) },
+                    onManualSeasonChange = { viewModel.updateManualSeason(it) },
+                    onManualEpisodeChange = { viewModel.updateManualEpisode(it) },
+                    onSubmitManualSearch = { viewModel.submitManualSearch() },
+                    onSelectCandidate = { candidate -> viewModel.selectSubdlCandidate(candidate) },
+                    onRestoreOriginalTitle = { viewModel.restoreOriginalTitle() },
+                    onOpenAppearancePanel = { viewModel.openAppearancePanel() },
+                    onCloseAppearancePanel = { viewModel.closeAppearancePanel() },
+                    onOpenPositionEditor = {
+                        viewModel.closeSubtitlePicker()
+                        exoPlayer.pause()
+                        isEditingPositionOnVideo = true
+                    },
                     onDismiss = { viewModel.closeSubtitlePicker() }
                 )
+
+                if (isEditingPositionOnVideo) {
+                    SubtitlePositionEditorContent(
+                        cues = cues,
+                        onSaved = {
+                            isEditingPositionOnVideo = false
+                            exoPlayer.play()
+                        },
+                        onDismiss = {
+                            isEditingPositionOnVideo = false
+                            exoPlayer.play()
+                        }
+                    )
+                }
             } else {
                 MobilePlayerControls(
                     title = resolved.title,
-                    isVisible = showControls && !uiState.isSubtitlePickerVisible,
+                    isVisible = showControls && !uiState.isSubtitlePickerVisible && !isEditingPositionOnVideo,
                     isLocked = isScreenLocked,
                     isPlaying = isPlaying,
                     currentPosMs = currentPos,
@@ -901,6 +975,30 @@ fun PlayerScreen(
                     isSubtitleEnabled = uiState.isSubtitleEnabled,
                     subdlSubtitles = uiState.subdlSubtitles,
                     isSearchingSubdl = uiState.isSearchingSubdl,
+                    subdlCandidates = uiState.subdlCandidates,
+                    subdlError = uiState.subdlError,
+                    subdlActiveQuery = uiState.subdlActiveQuery,
+                    isManualSearchOpen = uiState.isManualSearchOpen,
+                    manualTitle = uiState.manualTitle,
+                    manualYear = uiState.manualYear,
+                    manualSeason = uiState.manualSeason,
+                    manualEpisode = uiState.manualEpisode,
+                    isUsingSessionOverride = uiState.isUsingSessionOverride,
+                    isSeries = contentType.equals("tv", ignoreCase = true) || contentType.equals("series", ignoreCase = true),
+                    onToggleSubtitle = {
+                        val willBeEnabled = !uiState.isSubtitleEnabled
+                        viewModel.toggleSubtitle()
+                        val trackSelector = exoPlayer.trackSelectionParameters.buildUpon()
+                        if (willBeEnabled) {
+                            trackSelector
+                                .setPreferredTextLanguage(uiState.selectedSubtitle?.lang ?: LocaleHelper.getPreferredLanguage())
+                                .setSelectUndeterminedTextLanguage(true)
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        } else {
+                            trackSelector.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        }
+                        exoPlayer.trackSelectionParameters = trackSelector.build()
+                    },
                     onSelectTrack = { track ->
                         viewModel.selectSubtitleTrack(track)
                         applySubtitleTrack(track)
@@ -911,8 +1009,30 @@ fun PlayerScreen(
                         }
                     },
                     onSearchSubdlClick = { viewModel.searchSubdlSubtitles() },
+                    onOpenManualSearch = { viewModel.openManualSearch() },
+                    onCloseManualSearch = { viewModel.closeManualSearch() },
+                    onManualTitleChange = { viewModel.updateManualTitle(it) },
+                    onManualYearChange = { viewModel.updateManualYear(it) },
+                    onManualSeasonChange = { viewModel.updateManualSeason(it) },
+                    onManualEpisodeChange = { viewModel.updateManualEpisode(it) },
+                    onSubmitManualSearch = { viewModel.submitManualSearch() },
+                    onSelectCandidate = { candidate -> viewModel.selectSubdlCandidate(candidate) },
+                    onRestoreOriginalTitle = { viewModel.restoreOriginalTitle() },
+                    onOpenPositionEditor = {
+                        exoPlayer.pause()
+                        isEditingPositionOnVideo = true
+                    },
                     onDismiss = { viewModel.closeSubtitlePicker() }
                 )
+
+                if (isEditingPositionOnVideo) {
+                    MobileSubtitlePositionEditorScreen(
+                        onBack = {
+                            isEditingPositionOnVideo = false
+                            exoPlayer.play()
+                        }
+                    )
+                }
             }
 
             // Auto-Next Episode Prompt (both TV & Mobile)
@@ -921,7 +1041,7 @@ fun PlayerScreen(
                 TvNextEpisodePrompt(
                     nextEpisode = uiState.nextEpisode!!,
                     remainingSeconds = remainingSec,
-                    isVisible = isNextPromptVisible && !uiState.isSubtitlePickerVisible,
+                    isVisible = isNextPromptVisible && !uiState.isSubtitlePickerVisible && !isEditingPositionOnVideo,
                     onPlayNext = { viewModel.playNextEpisode() },
                     onDismiss = { viewModel.dismissNextEpisode() },
                     modifier = Modifier

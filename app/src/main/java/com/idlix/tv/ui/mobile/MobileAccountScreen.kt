@@ -82,8 +82,8 @@ import com.idlix.tv.BuildConfig
 import com.idlix.tv.R
 import com.idlix.tv.data.api.ApiClient
 import com.idlix.tv.data.api.IdlixSource
-import com.idlix.tv.data.model.SubdlResponse
 import com.idlix.tv.data.repository.SubdlRepository
+import com.idlix.tv.data.repository.SubdlTestResult
 import com.idlix.tv.ui.screens.account.AccountViewModel
 import com.idlix.tv.ui.screens.history.ContinueWatchingViewModel
 import com.idlix.tv.ui.theme.CinemaBg
@@ -132,10 +132,15 @@ fun MobileAccountScreen(
     var isTestingMirror by remember { mutableStateOf(false) }
 
     // SubDL Key State
-    var inputSubdlKey by remember { mutableStateOf(SubdlRepository.getApiKey()) }
+    var currentUseDefaultSubdl by remember { mutableStateOf(SubdlRepository.isUsingDefaultApiKey()) }
+    var useDefaultSubdl by remember { mutableStateOf(currentUseDefaultSubdl) }
+    var inputSubdlKey by remember { mutableStateOf(SubdlRepository.getCustomApiKey()) }
+    var isSubdlKeyVisible by remember { mutableStateOf(false) }
     var subdlTestStatus by remember { mutableStateOf<String?>(null) }
     var isSubdlTestSuccess by remember { mutableStateOf(false) }
     var isTestingSubdl by remember { mutableStateOf(false) }
+
+    var showPositionEditor by remember { mutableStateOf(false) }
 
     var settingsSavedMsg by remember { mutableStateOf<String?>(null) }
 
@@ -169,37 +174,39 @@ fun MobileAccountScreen(
         }
     }
 
-    fun testSubdl(key: String) {
+    fun testSubdl() {
+        if (!useDefaultSubdl && inputSubdlKey.trim().isBlank()) {
+            isSubdlTestSuccess = false
+            subdlTestStatus = context.getString(R.string.subdl_key_empty_error)
+            settingsSavedMsg = null
+            return
+        }
         scope.launch {
             isTestingSubdl = true
             subdlTestStatus = context.getString(R.string.subdl_testing)
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    val req = Request.Builder()
-                        .url("https://api.subdl.com/api/v1/subtitles?api_key=${key.trim()}&film_name=Avatar")
-                        .header("User-Agent", "Mozilla/5.0 (Android TV; Idlix)")
-                        .get()
-                        .build()
-                    ApiClient.okHttpClient.newCall(req).execute().use { resp ->
-                        if (resp.isSuccessful) {
-                            val body = resp.body?.string().orEmpty()
-                            val parsed = runCatching { ApiClient.json.decodeFromString<SubdlResponse>(body) }.getOrNull()
-                            if (parsed?.status == true) {
-                                true to context.getString(R.string.subdl_valid)
-                            } else {
-                                false to context.getString(R.string.subdl_quota_error)
-                            }
-                        } else {
-                            false to context.getString(R.string.subdl_invalid_http, resp.code)
-                        }
-                    }
-                } catch (e: Exception) {
-                    false to context.getString(R.string.subdl_failed_error, e.localizedMessage ?: "")
-                }
+            settingsSavedMsg = null
+
+            val result = SubdlRepository.testSubdlConnection(
+                useDefault = useDefaultSubdl,
+                customKey = inputSubdlKey
+            )
+
+            val mapped = when (result) {
+                is SubdlTestResult.Success ->
+                    true to context.getString(R.string.subdl_valid)
+                is SubdlTestResult.QuotaOrInvalidResponse ->
+                    false to context.getString(R.string.subdl_quota_error)
+                is SubdlTestResult.HttpError ->
+                    false to context.getString(R.string.subdl_invalid_http, result.code)
+                is SubdlTestResult.EmptyKey ->
+                    false to context.getString(R.string.subdl_key_empty_error)
+                is SubdlTestResult.NetworkError ->
+                    false to context.getString(R.string.subdl_failed_error, result.message ?: "")
             }
+
             isTestingSubdl = false
-            isSubdlTestSuccess = result.first
-            subdlTestStatus = result.second
+            isSubdlTestSuccess = mapped.first
+            subdlTestStatus = mapped.second
         }
     }
 
@@ -237,8 +244,9 @@ fun MobileAccountScreen(
         )
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(CinemaBg)
             .statusBarsPadding(),
@@ -691,28 +699,107 @@ fun MobileAccountScreen(
                 }
 
                 Text(
+                    text = if (currentUseDefaultSubdl) {
+                        stringResource(R.string.subdl_active_default)
+                    } else {
+                        stringResource(R.string.subdl_active_custom)
+                    },
+                    color = if (currentUseDefaultSubdl) CinemaSuccess else CinemaTextMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+
+                Text(
                     text = stringResource(R.string.subdl_api_desc),
                     color = CinemaTextSecondary,
                     fontSize = 12.sp
                 )
 
-                OutlinedTextField(
-                    value = inputSubdlKey,
-                    onValueChange = {
-                        inputSubdlKey = it
-                        subdlTestStatus = null
-                        settingsSavedMsg = null
-                    },
-                    leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, tint = CinemaTextMuted, modifier = Modifier.size(18.dp)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = mobileFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OptionPillButton(
+                        text = stringResource(R.string.subdl_mode_default),
+                        isSelected = useDefaultSubdl,
+                        onClick = {
+                            useDefaultSubdl = true
+                            subdlTestStatus = null
+                            settingsSavedMsg = null
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OptionPillButton(
+                        text = stringResource(R.string.subdl_mode_custom),
+                        isSelected = !useDefaultSubdl,
+                        onClick = {
+                            useDefaultSubdl = false
+                            subdlTestStatus = null
+                            settingsSavedMsg = null
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (useDefaultSubdl) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CinemaBg, RoundedCornerShape(10.dp))
+                            .border(1.dp, CinemaBorder, RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Key, contentDescription = null, tint = CinemaSuccess, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.subdl_default_hidden_info),
+                            color = CinemaTextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+
                     OutlinedButton(
-                        onClick = { testSubdl(inputSubdlKey) },
+                        onClick = { testSubdl() },
+                        enabled = !isTestingSubdl,
+                        border = BorderStroke(1.dp, CinemaBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CinemaTextPrimary),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (isTestingSubdl) stringResource(R.string.testing) else stringResource(R.string.subdl_test_connection),
+                            fontSize = 12.sp
+                        )
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = inputSubdlKey,
+                        onValueChange = {
+                            inputSubdlKey = it
+                            subdlTestStatus = null
+                            settingsSavedMsg = null
+                        },
+                        leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, tint = CinemaTextMuted, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            IconButton(onClick = { isSubdlKeyVisible = !isSubdlKeyVisible }) {
+                                Icon(
+                                    imageVector = if (isSubdlKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (isSubdlKeyVisible) stringResource(R.string.hide_api_key) else stringResource(R.string.show_api_key),
+                                    tint = CinemaTextMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        },
+                        placeholder = { Text("subdl__your_api_key_here", color = CinemaTextMuted, fontSize = 13.sp) },
+                        visualTransformation = if (isSubdlKeyVisible) VisualTransformation.None else PasswordVisualTransformation('*'),
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = mobileFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedButton(
+                        onClick = { testSubdl() },
                         enabled = !isTestingSubdl,
                         border = BorderStroke(1.dp, CinemaBorder),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = CinemaTextPrimary),
@@ -723,19 +810,6 @@ fun MobileAccountScreen(
                             fontSize = 12.sp
                         )
                     }
-
-                    TextButton(
-                        onClick = {
-                            inputSubdlKey = SubdlRepository.DEFAULT_API_KEY
-                            subdlTestStatus = null
-                        }
-                    ) {
-                        Text(
-                            text = stringResource(R.string.reset_default_key),
-                            color = CinemaTextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
                 }
 
                 subdlTestStatus?.let { StatusBanner(isSuccess = isSubdlTestSuccess, text = it) }
@@ -743,11 +817,22 @@ fun MobileAccountScreen(
                 Button(
                     onClick = {
                         keyboardController?.hide()
+                        if (!useDefaultSubdl && inputSubdlKey.trim().isBlank()) {
+                            isSubdlTestSuccess = false
+                            subdlTestStatus = context.getString(R.string.subdl_key_empty_error)
+                            settingsSavedMsg = null
+                            return@Button
+                        }
                         ApiClient.setBaseUrl(inputMirror)
                         currentMirror = ApiClient.getBaseUrl()
                         inputMirror = currentMirror
-                        SubdlRepository.setApiKey(inputSubdlKey)
-                        inputSubdlKey = SubdlRepository.getApiKey()
+                        SubdlRepository.setSubdlConfig(
+                            useDefault = useDefaultSubdl,
+                            customKey = inputSubdlKey
+                        )
+                        currentUseDefaultSubdl = SubdlRepository.isUsingDefaultApiKey()
+                        useDefaultSubdl = currentUseDefaultSubdl
+                        inputSubdlKey = SubdlRepository.getCustomApiKey()
                         settingsSavedMsg = context.getString(R.string.settings_saved_success)
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -769,6 +854,13 @@ fun MobileAccountScreen(
 
                 settingsSavedMsg?.let { StatusBanner(isSuccess = true, text = it) }
             }
+        }
+
+        // 4b. Player & Subtitle Appearance
+        item {
+            MobilePlayerAppearanceCard(
+                onOpenPositionEditor = { showPositionEditor = true }
+            )
         }
 
         // 5. About Footer
@@ -820,6 +912,14 @@ fun MobileAccountScreen(
         }
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+
+    if (showPositionEditor) {
+        MobileSubtitlePositionEditorScreen(
+            onBack = { showPositionEditor = false },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
     }
 }
 

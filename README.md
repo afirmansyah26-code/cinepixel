@@ -1,4 +1,4 @@
-# CinePixel v1.0.3
+# CinePixel v1.0.5
 
 Aplikasi streaming film dan serial TV **Hybrid 1 APK** untuk **Android Mobile (HP & Tablet)** dan **Android TV / Google TV**. Dibangun dengan Kotlin, Jetpack Compose (Material 3 + TV Material 3), dan AndroidX Media3 (ExoPlayer) menggunakan arsitektur direct **v5.0.4** (tanpa server backend VPS), dengan ukuran APK release hanya **~4,2 MB**.
 
@@ -21,7 +21,17 @@ Sehubungan dengan pembaruan backend IDLIX dan proteksi Cloudflare Turnstile, pen
 
 ---
 
-## Perubahan Terbaru — v1.0.3
+## Perubahan Terbaru — v1.0.5
+
+- **Pencarian subtitle SubDL lengkap**: query judul dibersihkan dari tahun dan tag kualitas, serial menyertakan musim/episode, pencarian manual plus daftar kandidat judul, dan error terstruktur (kunci tidak valid, kuota, jaringan).
+- **Kunci SubDL Default atau Custom**: mode bawaan menyembunyikan kunci internal; mode custom menyimpan kunci sendiri dan bisa diuji langsung di Pengaturan TV maupun Akun mobile.
+- **Tampilan subtitle**: warna latar, warna teks, kotak subtitle, ukuran, dan posisi disimpan lokal, dengan editor posisi untuk remote TV dan sentuhan mobile.
+
+Lihat [CHANGELOG.md](CHANGELOG.md) untuk riwayat lengkap.
+
+---
+
+## Perubahan Sebelumnya — v1.0.3
 
 - **Perbaikan pemutaran HLS** (`Failed to fetch HLS master playlist` / `Invalid playback redemption`): body redeem kini selalu mengirim `mode: "browser"` sesuai protokol situs resmi.
 - **Domain mirror `z4.idlixku.com`**: domain default diperbarui dari `z3` yang sudah dialihkan, dan URL mirror lama otomatis dimigrasikan.
@@ -63,7 +73,7 @@ Unduh APK release terbaru yang sudah **ter-sign** dari [GitHub Releases](https:/
 ### Dokumentasi Lengkap
 - **[Panduan Instalasi (HP Android & Android TV)](PANDUAN_INSTALASI.md)** — cara pasang, izin *Sumber Tidak Dikenal*, dan FAQ/troubleshooting.
 - **[Panduan Build & Release](PANDUAN_BUILD_RELEASE.md)** — build otomatis via GitHub Actions, setup GitHub Secrets keystore (dengan `keytool` atau `openssl`), dan build lokal di Windows/Android Studio.
-- **[Catatan Rilis Terbaru](https://github.com/afirmansyah26-code/cinepixel/releases/latest)** — ringkasan rilis `v1.0.3`, tautan unduhan APK, dan checksum.
+- **[Catatan Rilis Terbaru](https://github.com/afirmansyah26-code/cinepixel/releases/latest)** — ringkasan rilis `v1.0.5`, tautan unduhan APK, dan checksum.
 - **[Changelog](CHANGELOG.md)** — riwayat lengkap perubahan CinePixel dan riwayat upstream Pixel TV.
 
 ---

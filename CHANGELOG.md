@@ -8,16 +8,26 @@ Semua perubahan signifikan didokumentasikan di sini. Format mengikuti [Keep a Ch
 
 ## [Unreleased]
 
+### Ditambahkan
+- **Pencarian subtitle SubDL lengkap**: judul dibersihkan dari tahun dan tag kualitas, serial menyertakan musim/episode, pencarian manual, daftar kandidat judul, dan error terstruktur (kunci tidak valid, kuota, jaringan, HTTP, parse).
+- **Mode kunci SubDL Default atau Custom**: kunci bawaan tetap tersembunyi; kunci custom bisa disimpan, ditampilkan/disembunyikan, dan diuji di Pengaturan TV serta Akun mobile.
+- **Tampilan subtitle**: warna latar, warna teks, kotak, ukuran, dan posisi disimpan lokal, dengan editor posisi untuk remote TV dan sentuhan mobile, plus panel cepat di pemutar.
+- **Unit test**: `ColorMath`, `PlayerAppearanceStore`, query SubDL, `CueRepositioner`, dan `SafeBounds`.
+
+### Diubah
+- **Versi**: `versionCode = 5`, `versionName = "1.0.5"`.
+- **Subtitle pemutar**: overlay kustom menggantikan subtitle bawaan Media3, bahasa default mengikuti bahasa sistem (Indonesia/Inggris).
+
+---
+
+## [1.0.4] — 2026-12-20
+
 ### Diperbaiki
-- **Claim pemutaran ditolak saat redeem** (`Invalid playback redemption` / `invalid-claim`): `ApiClient.json` kini memakai `explicitNulls = false` sehingga `ClaimRequest.verificationToken` yang bernilai null **tidak dikirim** sebagai `null` eksplisit. Field opsional yang dikirim sebagai null membuat server IDLIX menghasilkan claim yang tidak valid saat tahap redeem HLS.
-- **Body redeem tanpa `mode`** (`Invalid playback redemption` HTTP 400): `RedeemRequest.mode` kini selalu diserialisasi (`@EncodeDefault(ALWAYS)`) sehingga body redeem berisi `{"claim":"...","mode":"browser"}` seperti situs resmi.
-- **Domain mirror usang `z3.idlixku.com`**: default mirror diperbarui ke `https://z4.idlixku.com/`, `z3.idlixku.com` ditambahkan ke daftar host legacy agar URL tersimpan/diinput otomatis dimigrasikan, dan origin claim/redeem dinormalisasi ke origin aktif.
-- **Normalisasi redeem URL**: claim IDLIX dengan `redeemUrl` relatif/absolut kini hanya diarahkan ke `{origin}/api/watch/session/redeem` (tanpa kandidat `/watch/session/redeem` yang 404 atau fallback `e2e.majorplay.net` yang menolak claim IDLIX); URL redeem eksternal tetap dipakai apa adanya.
 - **HLS gagal diputar `ERROR_CODE_IO_BAD_HTTP_STATUS (HTTP 401)`**: token query (`?t=...&pm=browser`) dari master playlist kini ditempel juga ke playlist varian dan segmen di host CDN yang berbeda (`g5.*`, dll.), bukan hanya ke host master (`e2e.majorplay.net`). Sebelumnya segmen lintas-host dikirim tanpa token sehingga CDN menolak dengan `401 missing-token`; token juga diambil dari `encodedQuery` agar `%2F` tidak ter-decode.
 
 ---
 
-## [1.0.0] — 2026-12-05 *(CinePixel — Rilis Pertama Hybrid Mobile & TV)*
+## [1.0.3] — 2026-12-20
 
 ### Ditambahkan
 - **Dukungan Hybrid 1 APK (Android Mobile + Android TV)**: Deteksi otomatis perangkat TV vs Mobile saat runtime (`DeviceUtils.kt` / `LocalIsTv`).

@@ -65,7 +65,7 @@
     <string name="default_subtitle">Bawaan (IDLIX)</string>
     <string name="subdl_subtitles_header">Pilihan Subtitle dari SubDL.com</string>
     <string name="search_subdl">Cari Subtitle di SubDL</string>
-    <string name="searching_subdl">Mencari di SubDL…</string>
+    <string name="searching_subdl">Mencari di SubDL...</string>
     <string name="no_subdl_found">Tidak ditemukan subtitle di SubDL</string>
     <string name="rewind_10s">Mundur 10d</string>
     <string name="forward_10s">Maju 10d</string>
@@ -85,12 +85,12 @@
     <string name="dns_adguard">AdGuard</string>
     <string name="dns_google">Google</string>
     <string name="dns_system">Sistem</string>
-    <string name="subdl_api_header">SubDL API Key (Subtitle Alternatif)</string>
-    <string name="subdl_api_desc">Digunakan untuk mencari &amp; mengunduh subtitle otomatis dari SubDL.com jika subtitle bawaan tidak tersedia.</string>
+    <string name="subdl_api_header">SubDL API Key (Third-Party Subtitle)</string>
+    <string name="subdl_api_desc">Pilih Default SubDL bawaan atau masukkan API Key SubDL milik Anda sendiri untuk pencarian subtitle.</string>
     <string name="test_subdl_key">Uji SubDL Key</string>
     <string name="reset_default_key">Reset Kunci Bawaan</string>
-    <string name="save_all_settings">Simpan Pengaturan</string>
-    <string name="settings_saved_success">Pengaturan berhasil disimpan &amp; diterapkan!</string>
+    <string name="save_all_settings">Simpan Semua Pengaturan</string>
+    <string name="settings_saved_success">Semua pengaturan berhasil disimpan &amp; diterapkan!</string>
     <string name="backend_testing">Menguji koneksi ke mirror...</string>
     <string name="backend_connected">Mirror terhubung! (HTTP %1$d, %2$dms)</string>
     <string name="backend_failed_http">Mirror merespon HTTP %d</string>
@@ -171,4 +171,77 @@
     <string name="error_load_movies">Gagal memuat katalog film.</string>
     <string name="error_load_series">Gagal memuat katalog serial TV.</string>
     <string name="error_search_failed">Pencarian gagal.</string>
+
+    <!-- Player & Subtitle Appearance -->
+    <string name="player_appearance_header">Tampilan Player &amp; Subtitle</string>
+    <string name="player_appearance_desc">Sesuaikan warna latar player, ukuran teks, warna teks, latar kotak, dan posisi subtitle.</string>
+    <string name="player_bg_color">Warna Background Player</string>
+    <string name="subtitle_box_color">Latar Kotak Subtitle</string>
+    <string name="subtitle_text_size">Ukuran Teks Subtitle</string>
+    <string name="subtitle_text_color">Warna Teks Subtitle</string>
+    <string name="subtitle_position">Posisi Subtitle</string>
+    <string name="adjust_subtitle_position">Atur Posisi Subtitle &#8594;</string>
+    <string name="adjust_position_on_video">Atur Posisi di Video &#8594;</string>
+    <string name="position_summary_default">Tengah Bawah (Bawaan)</string>
+    <string name="position_summary_custom">Kustom (X %1$d%%, Y %2$d%%)</string>
+    <string name="size_small">Kecil</string>
+    <string name="size_medium">Sedang</string>
+    <string name="size_large">Besar</string>
+    <string name="size_extra_large">Sangat Besar</string>
+    <string name="box_transparent">Transparan</string>
+    <string name="box_black_50">Hitam 50%</string>
+    <string name="box_black_75">Hitam 75%</string>
+    <string name="box_black_solid">Hitam Solid</string>
+    <string name="color_custom">Kustom</string>
+    <string name="color_recent">Warna Kustom Terakhir</string>
+    <string name="color_picker_title">Pilih Warna</string>
+    <string name="hex_label">Kode Warna HEX (#RRGGBB)</string>
+    <string name="hex_invalid">Kode HEX tidak valid</string>
+    <string name="alpha_label">Transparansi</string>
+    <string name="apply">Gunakan</string>
+    <string name="save">Simpan</string>
+    <string name="reset">Reset</string>
+    <string name="reset_all_appearance">Reset Tampilan ke Bawaan</string>
+    <string name="discard_changes_title">Buang Perubahan?</string>
+    <string name="discard_changes_desc">Anda memiliki penyesuaian posisi subtitle yang belum disimpan.</string>
+    <string name="keep_editing">Lanjut Edit</string>
+    <string name="discard">Buang</string>
+    <string name="editor_hint_tv">Gunakan tombol Panah pada remote untuk menggeser. Tahan untuk geser cepat. Tekan OK untuk simpan.</string>
+    <string name="editor_hint_mobile">Geser subtitle dengan jari atau gunakan tombol panah. Ketuk Simpan jika sudah selesai.</string>
+    <string name="subtitle_preview_sample_1">Ini adalah contoh baris subtitle.</string>
+    <string name="subtitle_preview_sample_2">Atur posisi, warna, dan ukuran di sini.</string>
+    <string name="subtitle_appearance_shortcut">Tampilan Subtitle</string>
+    <string name="subtitle_tracks_tab">Trek</string>
+    <string name="subtitle_appearance_tab">Tampilan</string>
+    <string name="back_to_list">Kembali ke Daftar</string>
+
+    <!-- Pencarian Manual SubDL -->
+    <string name="subdl_results_for">Hasil untuk: %s</string>
+    <string name="subdl_manual_search">Cari Manual</string>
+    <string name="subdl_title_label">Judul</string>
+    <string name="subdl_year_label">Tahun (Opsional)</string>
+    <string name="subdl_season_label">Musim / Season</string>
+    <string name="subdl_episode_label">Episode</string>
+    <string name="subdl_search_action">Cari SubDL</string>
+    <string name="subdl_restore_original">Kembalikan Judul Asli</string>
+    <string name="subdl_using_override">Menggunakan pencarian manual Anda</string>
+    <string name="subdl_not_found_hint">Subtitle tidak ditemukan untuk \'%s\'. Mungkin judul berbeda atau ada salah ketik?</string>
+    <string name="subdl_pick_title">Pilihan Judul yang Cocok dari SubDL:</string>
+    <string name="subdl_error_network">Gagal terhubung ke SubDL. Periksa koneksi internet Anda.</string>
+    <string name="subdl_error_quota">Batas kuota SubDL habis. Coba lagi nanti atau periksa API Key di Pengaturan.</string>
+    <string name="subdl_error_invalid_key">API Key SubDL tidak valid. Silakan atur API Key yang valid di Pengaturan.</string>
+    <string name="subdl_error_generic">Terjadi kesalahan dari SubDL: %s</string>
+    <string name="subdl_type_title_btn">Ketik Judul Manual</string>
+    <string name="advanced_options">Opsi Lanjutan</string>
+
+    <!-- SubDL Settings -->
+    <string name="subdl_mode_default">Default SubDL (Bawaan)</string>
+    <string name="subdl_mode_custom">API Key Sendiri</string>
+    <string name="subdl_active_default">Aktif: Default SubDL (Bawaan)</string>
+    <string name="subdl_active_custom">Aktif: API Key Sendiri</string>
+    <string name="subdl_default_hidden_info">API Key bawaan SubDL aktif dan disembunyikan. Anda dapat menguji koneksi atau beralih ke API Key sendiri kapan saja.</string>
+    <string name="subdl_test_connection">Uji SubDL</string>
+    <string name="show_api_key">Tampilkan</string>
+    <string name="hide_api_key">Sembunyikan</string>
+    <string name="subdl_key_empty_error">Gagal: SubDL API key tidak boleh kosong</string>
 </resources>
