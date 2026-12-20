@@ -1,6 +1,6 @@
-# CinePixel v1.0.0
+# CinePixel v1.0.3
 
-Aplikasi streaming film dan serial TV **Hybrid 1 APK** untuk **Android Mobile (HP & Tablet)** dan **Android TV / Google TV**. Dibangun dengan Kotlin, Jetpack Compose (Material 3 + TV Material 3), dan AndroidX Media3 (ExoPlayer) menggunakan arsitektur direct **v5.0.4** (tanpa server backend VPS), dengan ukuran APK release hanya **~3,9 MB**.
+Aplikasi streaming film dan serial TV **Hybrid 1 APK** untuk **Android Mobile (HP & Tablet)** dan **Android TV / Google TV**. Dibangun dengan Kotlin, Jetpack Compose (Material 3 + TV Material 3), dan AndroidX Media3 (ExoPlayer) menggunakan arsitektur direct **v5.0.4** (tanpa server backend VPS), dengan ukuran APK release hanya **~4,2 MB**.
 
 - **Package ID**: `com.cinepixel.app` *(aman dipasang berdampingan dengan Pixel TV)*
 - **Tema**: Cinema Dark — Hitam OLED (`#0B0B0F`) dengan aksen Merah Crimson (`#E50914`)
@@ -18,6 +18,16 @@ Sehubungan dengan pembaruan backend IDLIX dan proteksi Cloudflare Turnstile, pen
 3. Login menggunakan email/username dan kata sandi akun IDLIX Anda.
 4. Jika muncul batas perangkat (`AUTH_DEVICE_LIMIT_REACHED`), pilih **Ganti & Masuk** pada dialog konfirmasi.
 5. **Privasi**: Kredensial dan cookie sesi hanya tersimpan secara lokal di perangkat Anda dan tidak pernah ditanam di dalam APK.
+
+---
+
+## Perubahan Terbaru — v1.0.3
+
+- **Perbaikan pemutaran HLS** (`Failed to fetch HLS master playlist` / `Invalid playback redemption`): body redeem kini selalu mengirim `mode: "browser"` sesuai protokol situs resmi.
+- **Domain mirror `z4.idlixku.com`**: domain default diperbarui dari `z3` yang sudah dialihkan, dan URL mirror lama otomatis dimigrasikan.
+- **Redeem URL dinormalisasi**: claim IDLIX diarahkan ke `{origin}/api/watch/session/redeem` tanpa kandidat URL yang 404 atau fallback yang menolak claim IDLIX.
+
+Lihat [CHANGELOG.md](CHANGELOG.md) untuk riwayat lengkap.
 
 ---
 
@@ -47,13 +57,13 @@ Sehubungan dengan pembaruan backend IDLIX dan proteksi Cloudflare Turnstile, pen
 
 Unduh APK release terbaru yang sudah **ter-sign** dari [GitHub Releases](https://github.com/afirmansyah26-code/cinepixel/releases/latest):
 
-- **File**: [`CinePixel-v1.0.0.apk`](https://github.com/afirmansyah26-code/cinepixel/releases/download/v1.0.0/CinePixel-v1.0.0.apk) (`3,93 MB`, Signed)
-- **SHA-256**: `4b9c392eb167736f9e2467e4e2dcd15452c9693561fee987052fc61ae3db5b25`
+- **File**: [`CinePixel-v1.0.3.apk`](https://github.com/afirmansyah26-code/cinepixel/releases/download/v1.0.3/CinePixel-v1.0.3.apk) (`4,16 MB`, Signed)
+- **SHA-256**: `f6a1bbd6d3615e9807b3d0aa0d1212b1cb1e7c35d8397d082586530ab2b074bd`
 
 ### Dokumentasi Lengkap
 - **[Panduan Instalasi (HP Android & Android TV)](PANDUAN_INSTALASI.md)** — cara pasang, izin *Sumber Tidak Dikenal*, dan FAQ/troubleshooting.
 - **[Panduan Build & Release](PANDUAN_BUILD_RELEASE.md)** — build otomatis via GitHub Actions, setup GitHub Secrets keystore (dengan `keytool` atau `openssl`), dan build lokal di Windows/Android Studio.
-- **[Catatan Rilis v1.0.0](RELEASE_NOTES_v1.0.0.md)** — ringkasan lengkap rilis `v1.0.0` & verifikasi checksum.
+- **[Catatan Rilis Terbaru](https://github.com/afirmansyah26-code/cinepixel/releases/latest)** — ringkasan rilis `v1.0.3`, tautan unduhan APK, dan checksum.
 - **[Changelog](CHANGELOG.md)** — riwayat lengkap perubahan CinePixel dan riwayat upstream Pixel TV.
 
 ---
@@ -76,4 +86,4 @@ Terima kasih kepada **Buildbox Studio** dan para kontributor sebelumnya atas kar
 
 ## Summary (English)
 
-**CinePixel v1.0.0** is a **Hybrid single-APK** streaming app for both **Android Mobile (phones/tablets)** and **Android TV / Google TV**, built with Kotlin, Jetpack Compose (Material 3 + TV Material 3), and AndroidX Media3 ExoPlayer (~3.9 MB signed APK). Based on the direct **v5.0.4** architecture (no external VPS scraper required), it features built-in DNS-over-HTTPS (Cloudflare/AdGuard/Google/System), IDLIX account authentication with persistent cookies and 401 auto-refresh, an interactive Cloudflare Turnstile WebView dialog, HLS query-token preservation, and SubDL subtitle integration. Forked from and credited to [buildboxstudio/PIXELTV-Android-Streaming](https://github.com/buildboxstudio/PIXELTV-Android-Streaming).
+**CinePixel v1.0.3** is a **Hybrid single-APK** streaming app for both **Android Mobile (phones/tablets)** and **Android TV / Google TV**, built with Kotlin, Jetpack Compose (Material 3 + TV Material 3), and AndroidX Media3 ExoPlayer (~4.2 MB signed APK). Based on the direct **v5.0.4** architecture (no external VPS scraper required), it features built-in DNS-over-HTTPS (Cloudflare/AdGuard/Google/System), IDLIX account authentication with persistent cookies and 401 auto-refresh, an interactive Cloudflare Turnstile WebView dialog, HLS query-token preservation, and SubDL subtitle integration. v1.0.3 restores HLS playback on the `z4.idlixku.com` mirror (redeem body always includes `mode: "browser"`, legacy mirror URLs are auto-migrated, and IDLIX redeem requests are normalized to `{origin}/api/watch/session/redeem`). Forked from and credited to [buildboxstudio/PIXELTV-Android-Streaming](https://github.com/buildboxstudio/PIXELTV-Android-Streaming).
