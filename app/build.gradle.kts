@@ -41,7 +41,7 @@ android {
         versionCode = 2
         versionName = "1.0.2"
 
-        val defaultMirror = localProperties.getProperty("mirrorBaseUrl") ?: "https://z3.idlixku.com/"
+        val defaultMirror = localProperties.getProperty("mirrorBaseUrl") ?: "https://z4.idlixku.com/"
         buildConfigField("String", "BACKEND_API_URL", "\"$defaultMirror\"")
 
         vectorDrawables {

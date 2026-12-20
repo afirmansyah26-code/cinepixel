@@ -1,11 +1,13 @@
 package com.idlix.tv
 
 import com.idlix.tv.data.api.ApiClient
+import com.idlix.tv.data.api.IdlixSource
 import com.idlix.tv.data.model.ApiErrorResponse
 import com.idlix.tv.data.model.ClaimRequest
 import com.idlix.tv.data.model.ClaimResponse
 import com.idlix.tv.data.model.MovieListResponse
 import com.idlix.tv.data.model.PlayInfoResponse
+import com.idlix.tv.data.model.RedeemRequest
 import com.idlix.tv.data.model.RedeemResponse
 import com.idlix.tv.data.model.SearchResponse
 import com.idlix.tv.data.repository.IdlixRepository
@@ -176,6 +178,17 @@ class IdlixModelTest {
     }
 
     @Test
+    fun testRedeemRequestSerializationIncludesMode() {
+        val defaultModeJson = ApiClient.json.encodeToString(RedeemRequest(claim = "sample_claim"))
+        assertEquals("""{"claim":"sample_claim","mode":"browser"}""", defaultModeJson)
+
+        val castModeJson = ApiClient.json.encodeToString(
+            RedeemRequest(claim = "sample_claim", mode = "cast")
+        )
+        assertEquals("""{"claim":"sample_claim","mode":"cast"}""", castModeJson)
+    }
+
+    @Test
     fun testApiErrorResponseAndRedeemUrlNormalization() {
         val errJson = """
         {
@@ -191,12 +204,44 @@ class IdlixModelTest {
         assertEquals(2, err.limit)
         assertEquals(2, err.currentCount)
 
-        val normalized = IdlixRepository.buildRedeemUrls(
+        val relative = IdlixRepository.buildRedeemUrls(
+            rawRedeemUrl = "/watch/session/redeem",
+            baseUrl = "https://z4.idlixku.com/"
+        )
+        assertEquals(
+            listOf("https://z4.idlixku.com/api/watch/session/redeem"),
+            relative
+        )
+
+        val legacyAbsolute = IdlixRepository.buildRedeemUrls(
             rawRedeemUrl = "https://z3.idlixku.com/watch/session/redeem",
             baseUrl = "https://z3.idlixku.com"
         )
-        assertEquals("https://z3.idlixku.com/api/watch/session/redeem", normalized.first())
-        assertTrue(normalized.contains("https://e2e.majorplay.net/api/play"))
+        assertEquals(
+            listOf("https://z4.idlixku.com/api/watch/session/redeem"),
+            legacyAbsolute
+        )
+
+        val external = IdlixRepository.buildRedeemUrls(
+            rawRedeemUrl = "https://e2e.majorplay.net/api/play",
+            baseUrl = "https://z4.idlixku.com"
+        )
+        assertEquals(listOf("https://e2e.majorplay.net/api/play"), external)
+
+        val blankRaw = IdlixRepository.buildRedeemUrls(
+            rawRedeemUrl = "",
+            baseUrl = "https://z4.idlixku.com/"
+        )
+        assertEquals(
+            listOf("https://z4.idlixku.com/api/watch/session/redeem"),
+            blankRaw
+        )
+
+        assertEquals("https://z4.idlixku.com/", IdlixSource.DEFAULT_BASE_URL)
+        assertEquals(
+            IdlixSource.DEFAULT_ORIGIN,
+            IdlixSource.canonicalOrigin("https://z3.idlixku.com/")
+        )
     }
 
     @Test

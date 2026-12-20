@@ -35,7 +35,7 @@ Sehubungan dengan pembaruan backend IDLIX dan proteksi Cloudflare Turnstile, pen
   - Hero Billboard dinamis, swimlane horizontal, dan kontrol player baris bawah penuh dukungan D-pad.
 
 ### Engine Direct v5.0.4 (Tanpa Server Backend VPS)
-- **Direct-to-IDLIX & Auto-Mirror**: Terhubung langsung ke `https://z3.idlixku.com/` dengan migrasi otomatis domain lama, auto-deteksi redirect mirror, serta opsi ubah **Domain Mirror manual** di menu Pengaturan.
+- **Direct-to-IDLIX & Auto-Mirror**: Terhubung langsung ke `https://z4.idlixku.com/` dengan migrasi otomatis domain lama, auto-deteksi redirect mirror, serta opsi ubah **Domain Mirror manual** di menu Pengaturan.
 - **DNS-over-HTTPS (DoH) Bawaan**: Pilihan **Cloudflare** (default), **AdGuard**, **Google**, atau DNS **Sistem** untuk membantu melewati pemblokiran DNS ISP.
 - **Sesi Persisten & Auto-Refresh 401**: Cookie sesi, `cf_clearance`, dan cookie perangkat (`did`) tersimpan lokal (`did` & `cf_clearance` tetap dipertahankan saat keluar), dilengkapi auto-refresh token saat HTTP 401 dan fingerprint `X-Client-Fp`.
 - **Verifikasi Cloudflare Turnstile**: WebView interaktif ringan yang hanya muncul setelah countdown apabila diminta server — dapat langsung disentuh di layar HP atau dipilih di TV.

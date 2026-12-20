@@ -403,7 +403,7 @@ class IdlixRepository(
             }
 
             val rawRequestUrl = playInfoResponse.raw().request.url
-            val activeOrigin = ApiClient.originOf(rawRequestUrl)
+            val activeOrigin = IdlixSource.canonicalOrigin(ApiClient.originOf(rawRequestUrl))
 
             // Sync device ID cookie from gateToken payload
             val extractedDid = extractDeviceIdFromGateToken(playInfo.gateToken)
@@ -717,48 +717,40 @@ class IdlixRepository(
 
         fun buildRedeemUrls(rawRedeemUrl: String, baseUrl: String): List<String> {
             val trimmedRaw = rawRedeemUrl.trim()
-            val normalizedBase = baseUrl.trim().trimEnd('/')
+            val normalizedBase = IdlixSource.canonicalOrigin(baseUrl)
             val candidates = LinkedHashSet<String>()
+            val isAbsolute = trimmedRaw.startsWith("http://", ignoreCase = true) ||
+                trimmedRaw.startsWith("https://", ignoreCase = true)
 
             if (trimmedRaw.isNotBlank()) {
-                when {
-                    trimmedRaw.startsWith("http://", ignoreCase = true) ||
-                        trimmedRaw.startsWith("https://", ignoreCase = true) -> {
-                        if (trimmedRaw.contains("idlix", ignoreCase = true) &&
-                            trimmedRaw.contains("/watch/", ignoreCase = true) &&
-                            !trimmedRaw.contains("/api/watch/", ignoreCase = true)
-                        ) {
-                            val idx = trimmedRaw.indexOf("/watch/", ignoreCase = true)
-                            if (idx >= 0) {
-                                candidates.add(
-                                    trimmedRaw.replaceRange(idx, idx + "/watch/".length, "/api/watch/")
-                                )
-                            }
-                        }
+                if (isAbsolute) {
+                    val parsed = trimmedRaw.toHttpUrlOrNull()
+                    if (parsed != null && parsed.host.contains("idlix", ignoreCase = true)) {
+                        // IDLIX site-origin redeem URLs are API endpoints under /api on the active mirror.
+                        val apiPath = idlixRedeemApiPath(parsed.encodedPath)
+                        val querySuffix = parsed.encodedQuery?.let { "?$it" }.orEmpty()
+                        candidates.add("$normalizedBase$apiPath$querySuffix")
+                    } else {
                         candidates.add(trimmedRaw)
                     }
-                    trimmedRaw.startsWith("/api/", ignoreCase = true) -> {
-                        candidates.add("$normalizedBase$trimmedRaw")
-                    }
-                    trimmedRaw.startsWith("api/", ignoreCase = true) -> {
-                        candidates.add("$normalizedBase/$trimmedRaw")
-                    }
-                    trimmedRaw.startsWith("/") -> {
-                        candidates.add("$normalizedBase/api$trimmedRaw")
-                        candidates.add("$normalizedBase$trimmedRaw")
-                    }
-                    else -> {
-                        candidates.add("$normalizedBase/api/$trimmedRaw")
-                        candidates.add("$normalizedBase/$trimmedRaw")
-                    }
+                } else {
+                    candidates.add("$normalizedBase${idlixRedeemApiPath(trimmedRaw)}")
                 }
             }
 
-            if (normalizedBase.isNotBlank()) {
+            if (candidates.isEmpty()) {
                 candidates.add("$normalizedBase/api/watch/session/redeem")
             }
-            candidates.add(IdlixSource.DEFAULT_REDEEM_URL)
             return candidates.toList()
+        }
+
+        private fun idlixRedeemApiPath(rawPath: String): String {
+            val path = if (rawPath.startsWith("/")) rawPath else "/$rawPath"
+            return when {
+                path.startsWith("/api/", ignoreCase = true) -> path
+                path.startsWith("/watch/", ignoreCase = true) -> "/api$path"
+                else -> "/api$path"
+            }
         }
 
         internal fun summarizeEndpoint(rawUrl: String): String {

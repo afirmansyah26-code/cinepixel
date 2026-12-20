@@ -1,5 +1,7 @@
 package com.idlix.tv.data.model
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -46,9 +48,12 @@ data class ClaimResponse(
     val remainingMs: Long = 0L
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class RedeemRequest(
     val claim: String,
+    // Server rejects the redemption when "mode" is missing from the JSON body.
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     val mode: String = "browser"
 )
 

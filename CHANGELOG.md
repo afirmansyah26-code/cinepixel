@@ -10,6 +10,9 @@ Semua perubahan signifikan didokumentasikan di sini. Format mengikuti [Keep a Ch
 
 ### Diperbaiki
 - **Claim pemutaran ditolak saat redeem** (`Invalid playback redemption` / `invalid-claim`): `ApiClient.json` kini memakai `explicitNulls = false` sehingga `ClaimRequest.verificationToken` yang bernilai null **tidak dikirim** sebagai `null` eksplisit. Field opsional yang dikirim sebagai null membuat server IDLIX menghasilkan claim yang tidak valid saat tahap redeem HLS.
+- **Body redeem tanpa `mode`** (`Invalid playback redemption` HTTP 400): `RedeemRequest.mode` kini selalu diserialisasi (`@EncodeDefault(ALWAYS)`) sehingga body redeem berisi `{"claim":"...","mode":"browser"}` seperti situs resmi.
+- **Domain mirror usang `z3.idlixku.com`**: default mirror diperbarui ke `https://z4.idlixku.com/`, `z3.idlixku.com` ditambahkan ke daftar host legacy agar URL tersimpan/diinput otomatis dimigrasikan, dan origin claim/redeem dinormalisasi ke origin aktif.
+- **Normalisasi redeem URL**: claim IDLIX dengan `redeemUrl` relatif/absolut kini hanya diarahkan ke `{origin}/api/watch/session/redeem` (tanpa kandidat `/watch/session/redeem` yang 404 atau fallback `e2e.majorplay.net` yang menolak claim IDLIX); URL redeem eksternal tetap dipakai apa adanya.
 
 ---
 

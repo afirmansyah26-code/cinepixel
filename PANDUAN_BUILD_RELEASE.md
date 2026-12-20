@@ -89,7 +89,7 @@ Buat/edit `local.properties` di root project (file ini diabaikan oleh `.gitignor
 
 ```properties
 sdk.dir=C:/Users/NAMA_USER/AppData/Local/Android/Sdk
-mirrorBaseUrl=https://z3.idlixku.com/
+mirrorBaseUrl=https://z4.idlixku.com/
 
 # Opsional — hanya diperlukan untuk signed release build
 storeFile=E:/project/PIXELTV-Android-Streaming/cinepixel-release.jks

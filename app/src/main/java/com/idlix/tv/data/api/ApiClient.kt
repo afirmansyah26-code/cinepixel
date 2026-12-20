@@ -132,10 +132,11 @@ object ApiClient {
             "https://$trimmed"
         }
         val formatted = if (withScheme.endsWith("/")) withScheme else "$withScheme/"
-        currentBaseUrl = formatted
+        val migrated = migrateLegacyUrl(formatted)
+        currentBaseUrl = migrated
         runCatching {
             val prefs = IdlixTvApp.appContext.getSharedPreferences(PREFS_CONFIG, Context.MODE_PRIVATE)
-            prefs.edit().putString(PREF_KEY_MIRROR_URL, formatted).apply()
+            prefs.edit().putString(PREF_KEY_MIRROR_URL, migrated).apply()
         }
         synchronized(this) {
             _authApi = null
